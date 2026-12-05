@@ -1,0 +1,15 @@
+# Bugs and Issues
+
+**Last updated:** 2026-12-04
+
+## Open / Resolved Issues
+
+| ID | Area | Severity | Description | Status / Mitigation |
+| --- | --- | --- | --- | --- |
+| ENV-001 | Local Tooling | Medium | `git` CLI is not recognized in PowerShell PATH. | Install Git for Windows or add to PATH before committing. |
+| ENV-003 | Local Tooling | Low | Supabase CLI is not installed locally (`where.exe supabase` returned none). | Documented `--workdir server` / root compatibility in `server/supabase/README.md` and `.ai/SERVER_STRUCTURE.md`. |
+| DOC-001 | Admin SQL Provisioning | Resolved | User initially pasted a `NEXORA` SQL snippet; then hit `P0001` in `prevent_non_admin_role_escalation()` because Supabase SQL Editor sets `current_setting('role', true) = 'none'` when `session_user = 'postgres'`. | Fixed `prevent_non_admin_role_escalation()` in `database_setup.sql` to allow `session_user IN ('postgres', 'supabase_admin')` when no API role switch is active, while keeping client escalation blocked. |
+| ENV-002 | Supabase Execution | Pending Manual SQL | Updated `database_setup.sql` (28 tables, 18 numbered sections, explicit `products_subcategory_id_fkey` / `products_tax_rule_id_fkey`, `adjust_product_stock()`, `banner-images` bucket, `NOTIFY pgrst, 'reload schema';`) has NOT been executed against live Supabase per manual-execution rule. | User executes updated `database_setup.sql` (or the targeted migration snippet) in Supabase SQL Editor to resolve live `"Could not find a relationship between 'products' and 'subcategory_id' in the schema cache"` error, then tests Products CRUD live. |
+| BUG-001 | Products Relation Embed | Fixed in Code (SQL Pending Manual Run) | PostgREST threw `"Could not find a relationship between 'products' and 'subcategory_id' in the schema cache"` because (1) live DB lacked the upgraded `subcategory_id` / `tax_rule_id` FKs & schema reload, and (2) `productService.js` used ambiguous column-alias embed `subcategories:subcategory_id` instead of explicit FK disambiguation (`categories:categories!products_subcategory_id_fkey`). | Fixed `productService.js`, `categoryService.js`, `ProductsPage.jsx`, and `database_setup.sql` (`NOTIFY pgrst, 'reload schema';`). Pending user executing SQL in Supabase SQL Editor. |
+| REF-001/002/003 | References | Low | `ref/DESIGN.md` supermarket wording, missing Frosty Delights screenshot, and logo wording conflict. | Resolved per `.ai/PROJECT_CONTEXT.md` & `.ai/DECISIONS.md`. |
+| BUG-002 | Admin routing | Fixed | `client/src/main.jsx` mounted a stale `App.jsx` route table. Sidebar targets that exist only in `AdminRoutes.jsx` (Inventory, Suppliers, Banners, Staff, Tax & GST, Activity) did not match a child route, so those screens never rendered. The operations dashboard itself is `DashboardPage` at `/admin`. There is no separate customer-dashboard route or component in this Phase 1 tree. | `App.jsx` now renders `AdminRoutes` only. No duplicate pages were added. |

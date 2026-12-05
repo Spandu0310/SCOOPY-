@@ -1,0 +1,13 @@
+{
+  "name": "scoopy-bliss-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Root script delegator for Scoopy Bliss (client/ and server/)",
+  "scripts": {
+    "postinstall": "npm --prefix client install",
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "lint": "npm --prefix client run lint",
+    "test": "npm --prefix client test"
+  }
+}
