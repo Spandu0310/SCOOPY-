@@ -43,6 +43,11 @@ export async function placeCustomerOrder(payload) {
   return data;
 }
 
+export function getRazorpayPublicKey(serverKeyId = '') {
+  const envKey = (import.meta.env?.VITE_RAZORPAY_KEY_ID || '').trim();
+  return envKey || String(serverKeyId || '').trim();
+}
+
 export async function createRazorpayOrder({ orderPayload = null, orderId = null }) {
   ensureClient();
   const { data, error } = await supabase.functions.invoke('create-razorpay-order', {

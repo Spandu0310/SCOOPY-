@@ -25,3 +25,24 @@ Follow `server/utils/ADMIN_PROVISIONING.md`:
 - Dev server: `npm --prefix client run dev`
 - Production build: `npm --prefix client run build` (outputs to `client/dist/`)
 - Hosting root directory (e.g., Vercel): set Root Directory to `client`.
+
+## 5. Environment Variable Reference (Public vs. Secret)
+
+| Variable | Visibility | Where Configured | Purpose |
+|---|---|---|---|
+| `VITE_APP_URL` | Public | `client/.env`, Vercel Env Vars | Canonical public storefront URL for auth & redirects |
+| `VITE_SUPABASE_URL` | Public | `client/.env`, Vercel Env Vars | Supabase project API URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Public | `client/.env`, Vercel Env Vars | Supabase client publishable/anon key |
+| `VITE_RAZORPAY_KEY_ID` | Public | `client/.env`, Vercel Env Vars | Razorpay Key ID (`rzp_test_...` / `rzp_live_...`) for Checkout modal |
+| `APP_URL` | Config | Supabase Edge Function Secrets | Allowed CORS origin for Edge Functions |
+| `RAZORPAY_KEY_ID` | Server | Supabase Edge Function Secrets | Razorpay API Key ID for creating/fetching orders |
+| `RAZORPAY_KEY_SECRET` | **SECRET** | Supabase Edge Function Secrets | Razorpay HMAC signature verification & API auth (**never** in `client/`) |
+| `RAZORPAY_WEBHOOK_SECRET` | **SECRET** | Supabase Edge Function Secrets | Razorpay webhook `x-razorpay-signature` verification (**never** in `client/`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **SECRET** | Supabase Edge Function Secrets | Privileged DB updates inside Edge Functions (**never** in `client/`) |
+
+## 6. Switching Razorpay from Test Mode to Live Mode
+1. Complete all Test Mode payment, webhook, and refund tests first.
+2. Obtain Live keys (`rzp_live_...`) and a Live Webhook Secret from **Razorpay Dashboard (Live Mode)**.
+3. Update `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in **Supabase Edge Function Secrets**.
+4. Update `VITE_RAZORPAY_KEY_ID` in **Vercel Environment Variables** and redeploy.
+5. Switch **Razorpay Mode** from `test` to `live` in **Admin → Settings → B. Payments**.

@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import { listMyAddresses } from '../../services/storefront/accountService';
 import {
   createRazorpayOrder,
+  getRazorpayPublicKey,
   loadRazorpayScript,
   placeCustomerOrder,
   validateCoupon,
@@ -181,7 +182,7 @@ export function CheckoutPage() {
 
         await new Promise((resolve, reject) => {
           const rzp = new window.Razorpay({
-            key: rzpOrder.key_id,
+            key: getRazorpayPublicKey(rzpOrder.key_id),
             amount: rzpOrder.amount_paise,
             currency: rzpOrder.currency,
             name: business.business_name || 'Scoopy Bliss',

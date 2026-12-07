@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { placeCustomerOrder } from '../services/storefront/checkoutService';
+import { getRazorpayPublicKey, placeCustomerOrder } from '../services/storefront/checkoutService';
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -40,5 +40,10 @@ describe('checkoutService.placeCustomerOrder', () => {
     await expect(placeCustomerOrder({})).rejects.toThrow(
       /Checkout service is being updated/i
     );
+  });
+
+  it('resolves public Razorpay Key ID cleanly without exposing secrets', () => {
+    expect(getRazorpayPublicKey('rzp_test_server123')).toBe('rzp_test_server123');
+    expect(getRazorpayPublicKey('')).toBe('');
   });
 });

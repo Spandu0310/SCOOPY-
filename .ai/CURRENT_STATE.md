@@ -1,9 +1,9 @@
 # Current State
 
-**Last updated:** 2026-12-07T12:17:00+05:30
+**Last updated:** 2026-12-07T13:14:00+05:30
 
 ## 1. Current Phase
-- **Phases 1–4 Implemented in Code & SQL (`place_customer_order` `gen_random_bytes` & auth fix applied); Manual SQL Execution in Supabase Pending**
+- **Phases 1–4 Implemented in Code & SQL (incl. Razorpay Test/Live Env Config & `VITE_RAZORPAY_KEY_ID`); Manual Supabase SQL & Edge Function Secrets Pending**
 
 ## 2. Completed and Verified Tasks
 - **Phase 3 Database & RBAC (`database_setup.sql`):**

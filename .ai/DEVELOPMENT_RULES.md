@@ -17,3 +17,8 @@
    - Enforce admin authorization in both `client/` route guards and PostgreSQL RLS (`is_admin()`).
 5. **Verification & `.ai/` Maintenance:**
    - Run `npm --prefix client run lint`, `npm --prefix client test`, and `npm --prefix client run build` after changes, and keep all `.ai/` documents synchronized.
+
+## Razorpay & Environment Security Rules (Phase 4)
+- Never prefix `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, or `SUPABASE_SERVICE_ROLE_KEY` with `VITE_`.
+- Only `VITE_RAZORPAY_KEY_ID` (public Key ID) may be read in `client/src/`.
+- Never commit `.env` or `.env.local` files; `.env.example` must contain placeholders only.

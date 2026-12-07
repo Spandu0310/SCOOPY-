@@ -10,6 +10,7 @@ import { getMyOrderDetail, listMyOrders } from '../../services/storefront/accoun
 import {
   createRazorpayOrder,
   getCustomerOrderInvoice,
+  getRazorpayPublicKey,
   loadRazorpayScript,
   verifyRazorpayPayment,
 } from '../../services/storefront/checkoutService';
@@ -69,7 +70,7 @@ export function AccountOrdersPage() {
       }
       const rzpOrder = await createRazorpayOrder({ orderId: order.id });
       const rzp = new window.Razorpay({
-        key: rzpOrder.key_id,
+        key: getRazorpayPublicKey(rzpOrder.key_id),
         amount: rzpOrder.amount_paise,
         currency: rzpOrder.currency,
         name: business.business_name || 'Scoopy Bliss',
