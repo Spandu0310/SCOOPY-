@@ -11,8 +11,13 @@ server/
 ├── supabase/
 │   ├── README.md               # Supabase CLI `--workdir server` / root compatibility notes
 │   └── functions/
-│       ├── README.md           # Edge Function deployment notes
-│       └── manage-staff/       # Admin-only staff Auth invite, deactivate, and safe delete Edge Function
+│       ├── README.md           # Edge Function deployment & secret setup notes
+│       ├── _shared/            # Origin-restricted CORS & Web Crypto HMAC-SHA256 helpers
+│       ├── create-razorpay-order/    # Authenticated Razorpay Order creation in paise
+│       ├── verify-razorpay-payment/  # HMAC signature + Razorpay API check + confirm_paid_order
+│       ├── razorpay-webhook/         # Raw-body webhook verification + idempotent event log
+│       ├── refund-razorpay-payment/  # Admin-only Razorpay full/partial refund API
+│       └── manage-staff/             # Admin-only staff Auth invite, deactivate, and safe delete Edge Function
 ├── database/
 │   └── SCHEMA_NOTES.md         # Schema design notes & pointer to root database_setup.sql
 ├── security/

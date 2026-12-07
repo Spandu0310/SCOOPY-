@@ -11,7 +11,7 @@ client/
 │   ├── assets/                 # Bundled assets (scoopy-bliss-logo.png)
 │   ├── components/
 │   │   ├── admin/              # AdminRoute guard, ImageUploader, PermissionMatrix
-│   │   ├── common/             # CustomerRoute, CartDrawer, PriceDisplay, QuantitySelector, WishlistButton, RatingStars
+│   │   ├── common/             # CustomerRoute, CartDrawer, PriceDisplay, QuantitySelector, WishlistButton, RatingStars, InvoiceModal
 │   │   ├── orders/             # OrderStatusTimeline
 │   │   ├── products/           # CategoryCard, ProductCard, ProductGrid, ProductFilters, ProductGallery, VariantSelector, CustomizationSelector, ReviewCard
 │   │   ├── staff/              # StaffRoute guard (permission-gated)
@@ -20,7 +20,7 @@ client/
 │   ├── hooks/                  # useDebounce.js, usePagination.js
 │   ├── layouts/                # AdminLayout.jsx, StorefrontLayout.jsx, StaffLayout.jsx
 │   ├── lib/                    # supabase.js (singleton client + 5 Storage bucket constants & upload rules)
-│   ├── pages/admin/            # 17 admin page modules (StaffPage upgraded with Staff List, Add New Staff, Roles & Permissions, Staff Activity Logs)
+│   ├── pages/admin/            # 18 admin page modules (incl. PaymentsPage, upgraded StaffPage & SettingsPage A-F)
 │   ├── pages/staff/            # StaffLoginPage, StaffSetupPasswordPage, StaffDashboardPage, StaffOrdersPage, StaffKitchenPage, StaffDeliveryPage, StaffOperationsPages (Inventory, Support, Tasks, Activity, Reports, Profile)
 │   ├── pages/storefront/       # HomePage, ShopPage, CategoryPage, ProductDetailPage, OffersPage, CartPage, WishlistPage, CheckoutPage, OrderConfirmationPage, TrackOrderPage, InfoPages
 │   ├── pages/account/          # CustomerAuthPages, AccountLayout, AccountDashboardPage, AccountOrdersPage, AccountAddressesPage, AccountReviewsPage

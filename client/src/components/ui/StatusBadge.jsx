@@ -31,10 +31,15 @@ const BADGE_MAP = {
   Refunded: { label: 'Refunded', bg: 'bg-[#F3ECE9]', text: 'text-brand-charcoal', Icon: RefreshCcw },
 
   // Payment statuses
+  created: { label: 'Created', bg: 'bg-[#F3ECE9]', text: 'text-brand-charcoal', Icon: Clock },
+  authorized: { label: 'Authorized', bg: 'bg-brand-peach', text: 'text-brand-chocolate', Icon: Clock },
   paid: { label: 'Paid', bg: 'bg-[#E5F4E4]', text: 'text-brand-greenDark', Icon: CheckCircle2 },
   pending: { label: 'Pending', bg: 'bg-brand-peach', text: 'text-brand-chocolate', Icon: Clock },
   cod_pending: { label: 'COD Pending', bg: 'bg-brand-peach', text: 'text-brand-chocolate', Icon: Clock },
   failed: { label: 'Failed', bg: 'bg-[#FCE8E8]', text: 'text-[#8D1E24]', Icon: XCircle },
+  cancelled: { label: 'Cancelled', bg: 'bg-[#FCE8E8]', text: 'text-[#8D1E24]', Icon: XCircle },
+  refund_pending: { label: 'Refund Pending', bg: 'bg-brand-peach', text: 'text-brand-chocolate', Icon: RefreshCcw },
+  partially_refunded: { label: 'Partially Refunded', bg: 'bg-[#F3ECE9]', text: 'text-brand-charcoal', Icon: RefreshCcw },
   refunded: { label: 'Refunded', bg: 'bg-[#F3ECE9]', text: 'text-brand-charcoal', Icon: RefreshCcw },
 
   // Invitation statuses

@@ -123,3 +123,35 @@ export function calculateOrderSummary({
     grandTotal,
   };
 }
+
+export function calculateGstBreakdown({
+  taxAmount = 0,
+  sellerState = 'Karnataka',
+  supplyState = 'Karnataka',
+  gstEnabled = false,
+}) {
+  const cleanTax = Math.max(0, Math.round(Number(taxAmount || 0) * 100) / 100);
+  if (!gstEnabled || cleanTax <= 0) {
+    return { isInterState: false, cgstAmount: 0, sgstAmount: 0, igstAmount: 0 };
+  }
+
+  const isInterState =
+    String(supplyState || sellerState).trim().toLowerCase() !==
+    String(sellerState || 'Karnataka').trim().toLowerCase();
+
+  if (isInterState) {
+    return { isInterState: true, cgstAmount: 0, sgstAmount: 0, igstAmount: cleanTax };
+  }
+
+  const cgstAmount = Math.round((cleanTax / 2) * 100) / 100;
+  const sgstAmount = Math.round((cleanTax - cgstAmount) * 100) / 100;
+  return { isInterState: false, cgstAmount, sgstAmount, igstAmount: 0 };
+}
+
+export function isPincodeServiceable(pincode, shipping = null) {
+  const list = Array.isArray(shipping?.serviceable_pincodes)
+    ? shipping.serviceable_pincodes.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+  if (list.length === 0) return true;
+  return list.includes(String(pincode || '').trim());
+}

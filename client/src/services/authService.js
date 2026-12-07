@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { buildAppUrl } from '../utils/appUrl';
 import { sanitizeErrorMessage } from '../utils/validators';
 import { logAdminActivity } from './activityService';
 
@@ -128,8 +129,7 @@ export async function signInCustomer(email, password) {
 
 export async function requestPasswordReset(email) {
   ensureClient();
-  const redirectTo =
-    typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+  const redirectTo = buildAppUrl('/reset-password');
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
   if (error) throw new Error(sanitizeErrorMessage(error, 'Unable to send password reset email.'));
 }

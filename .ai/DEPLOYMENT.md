@@ -5,6 +5,7 @@
 ## 1. Client Environment (`client/.env.example`)
 - `VITE_SUPABASE_URL=https://your-project-ref.supabase.co`
 - `VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key`
+- `VITE_APP_URL=https://your-production-domain.vercel.app`
 
 > **Security Rule:** Never put `SUPABASE_SERVICE_ROLE_KEY` in `client/.env` or `client/src/`.
 

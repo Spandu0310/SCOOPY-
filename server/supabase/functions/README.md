@@ -1,22 +1,25 @@
 # Supabase Edge Functions (`server/supabase/functions/`)
 
-- `manage-staff/index.ts`: Admin-only Edge Function using `SUPABASE_SERVICE_ROLE_KEY` server-side to invite staff via Supabase Auth (`inviteUserByEmail` with `redirectTo: <origin>/staff/setup-password`), resend invitations, deactivate/reactivate staff Auth access, and safely revoke or delete staff accounts while preserving historical order and audit records.
+- `_shared/cors.ts`: Origin-restricted CORS allowlist (`APP_URL` + `http://localhost:5173`) and Web Crypto HMAC-SHA256 helpers.
+- `manage-staff/index.ts`: Admin-only Edge Function for staff Auth invite/deactivate/delete.
+- `create-razorpay-order/index.ts`: Creates/prepares pending order and generates a Razorpay Order in paise.
+- `verify-razorpay-payment/index.ts`: Verifies Razorpay HMAC signature + payment API state and calls `confirm_paid_order`.
+- `razorpay-webhook/index.ts`: Verifies `x-razorpay-signature` against raw body and processes payment/refund webhooks idempotently.
+- `refund-razorpay-payment/index.ts`: Admin-only Edge Function to initiate full/partial Razorpay refunds.
 
-Deploy with Supabase CLI when ready:
+## Required Supabase Secrets
+Set in **Supabase Dashboard → Edge Functions → Secrets** (or `supabase secrets set`):
+- `APP_URL` (e.g. your deployed Vercel URL without trailing slash)
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+## Deploy Commands
 ```bash
-supabase functions deploy manage-staff --workdir server
-```
-
-## Scoopy Bliss Staff Invitation Email Template
-Configure this in **Supabase Dashboard → Authentication → Email Templates → Invite user**:
-
-- **Subject:** `Welcome to Scoopy Bliss – Staff Account Invitation`
-- **Body:**
-```html
-<h2>Welcome to Scoopy Bliss!</h2>
-<p>Hello {{ .Data.full_name }},</p>
-<p>You have been invited to join the <strong>Scoopy Bliss</strong> team.</p>
-<p>Your staff account has been created by the administrator. Please use the secure link below to activate your account and create your own password (valid for 24 hours):</p>
-<p><a href="{{ .ConfirmationURL }}">Accept Invitation / Set Up Account</a></p>
-<p>Thank you,<br />Scoopy Bliss Team</p>
+npx supabase functions deploy create-razorpay-order --workdir server
+npx supabase functions deploy verify-razorpay-payment --workdir server
+npx supabase functions deploy razorpay-webhook --workdir server --no-verify-jwt
+npx supabase functions deploy refund-razorpay-payment --workdir server
+npx supabase functions deploy manage-staff --workdir server
 ```

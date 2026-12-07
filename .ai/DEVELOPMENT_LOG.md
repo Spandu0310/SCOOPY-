@@ -36,3 +36,12 @@
 
 ## 2026-12-05 — Add Staff Initial Password Provisioning (Without Edge Function)
 - Added `createEphemeralAuthClient()` in `client/src/lib/supabase.js` and `admin_provision_staff_record()` RPC in `database_setup.sql` so Admins can create staff accounts with an initial password directly via Supabase Auth without signing out or storing passwords in DB tables.
+
+## 2026-12-07 — Phase 4: Razorpay, GST, Invoices, Shipping & Production Config
+- Extended `database_setup.sql` with `razorpay_webhook_events`, `invoices`, Phase 4 `orders`/`payments`/`shipping_settings`/`business_settings` columns, `generate_order_invoice()`, `confirm_paid_order()` (atomic single inventory deduction), `mark_cod_collected()`, and Section 15D RLS policies.
+- Added Edge Functions in `server/supabase/functions/`: `_shared/cors.ts`, `create-razorpay-order`, `verify-razorpay-payment`, `razorpay-webhook`, and `refund-razorpay-payment`.
+- Added `client/src/utils/appUrl.js`, `InvoiceModal.jsx`, `PaymentsPage.jsx`, upgraded `SettingsPage.jsx` (sections A–F), integrated Razorpay Checkout + retry + invoice download in `CheckoutPage.jsx`, `OrderConfirmationPage.jsx`, and `AccountOrdersPage.jsx`.
+
+## 2026-12-07 — Checkout RPC Fix (`gen_random_bytes` & `place_customer_order`)
+- Updated `place_customer_order(p_payload jsonb)` in `database_setup.sql` to `SET search_path = public, extensions`, enforce `auth.uid() IS NOT NULL`, and restrict `EXECUTE` to `authenticated`.
+- Hardened `client/src/services/storefront/checkoutService.js` and `client/src/pages/storefront/CheckoutPage.jsx`; added `client/src/tests/checkoutService.test.js`.

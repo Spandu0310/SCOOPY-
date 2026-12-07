@@ -1,4 +1,5 @@
 import { createEphemeralAuthClient, supabase } from '../lib/supabase';
+import { buildAppUrl } from '../utils/appUrl';
 import {
   ALL_PERMISSION_KEYS,
   DEFAULT_ROLE_PERMISSIONS,
@@ -175,8 +176,7 @@ export async function saveStaffRecord(payload, id = null) {
     };
   }
 
-  const redirectTo =
-    typeof window !== 'undefined' ? `${window.location.origin}/staff/setup-password` : undefined;
+  const redirectTo = buildAppUrl('/staff/setup-password');
 
   if (payload.sendInvite !== false) {
     try {
@@ -225,8 +225,7 @@ export async function saveStaffRecord(payload, id = null) {
 
 export async function resendStaffInvitation(staff) {
   ensureClient();
-  const redirectTo =
-    typeof window !== 'undefined' ? `${window.location.origin}/staff/setup-password` : undefined;
+  const redirectTo = buildAppUrl('/staff/setup-password');
 
   const { data, error } = await supabase.functions.invoke('manage-staff', {
     body: { action: 'resend_invite', staff_id: staff.id, redirect_to: redirectTo },

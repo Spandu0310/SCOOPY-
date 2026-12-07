@@ -1,5 +1,5 @@
 -- =============================================================================
--- SCOOPY BLISS — CONSOLIDATED PHASE 1, 2 & 3 DATABASE SETUP (Supabase PostgreSQL)
+-- SCOOPY BLISS — CONSOLIDATED PHASE 1–4 DATABASE SETUP (Supabase PostgreSQL)
 -- =============================================================================
 -- Brand: Scoopy Bliss | Tagline: Every Scoop, A Little Happiness!
 --
@@ -734,6 +734,85 @@ CREATE INDEX IF NOT EXISTS idx_staff_tasks_assignee ON public.staff_tasks (assig
 CREATE INDEX IF NOT EXISTS idx_staff_notifications_recipient ON public.staff_notifications (recipient_staff_id, recipient_role, is_read, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_support_notes_order ON public.order_support_notes (order_id, created_at DESC);
 
+-- Phase 4 Razorpay, GST, Invoices, Shipping & Business Settings upgrades
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS inventory_deducted boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS payment_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS razorpay_order_id text;
+
+ALTER TABLE public.payments
+  ADD COLUMN IF NOT EXISTS customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS razorpay_order_id text UNIQUE,
+  ADD COLUMN IF NOT EXISTS razorpay_payment_id text,
+  ADD COLUMN IF NOT EXISTS razorpay_signature text,
+  ADD COLUMN IF NOT EXISTS refund_status text,
+  ADD COLUMN IF NOT EXISTS refund_amount numeric(12, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS verified_at timestamptz,
+  ADD COLUMN IF NOT EXISTS failure_reason text,
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS payments_status_check;
+ALTER TABLE public.payments ADD CONSTRAINT payments_status_check
+  CHECK (status IN ('created', 'pending', 'authorized', 'paid', 'failed', 'cancelled', 'refund_pending', 'partially_refunded', 'refunded', 'cod_pending'));
+
+ALTER TABLE public.shipping_settings
+  ADD COLUMN IF NOT EXISTS serviceable_pincodes jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS delivery_zones jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS estimated_delivery_time text,
+  ADD COLUMN IF NOT EXISTS delivery_slots jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS delivery_method text NOT NULL DEFAULT 'insulated_local';
+
+ALTER TABLE public.business_settings
+  ADD COLUMN IF NOT EXISTS gst_enabled boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS gst_registration_status text NOT NULL DEFAULT 'unregistered',
+  ADD COLUMN IF NOT EXISTS razorpay_enabled boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS razorpay_mode text NOT NULL DEFAULT 'test',
+  ADD COLUMN IF NOT EXISTS enabled_payment_methods jsonb NOT NULL DEFAULT '["upi","card","netbanking","wallet"]'::jsonb,
+  ADD COLUMN IF NOT EXISTS invoice_prefix text NOT NULL DEFAULT 'SB-INV',
+  ADD COLUMN IF NOT EXISTS invoice_next_seq integer NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS invoice_footer text,
+  ADD COLUMN IF NOT EXISTS customer_invoice_download_enabled boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS notification_settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS public.razorpay_webhook_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id text NOT NULL UNIQUE,
+  event_type text NOT NULL,
+  razorpay_order_id text,
+  razorpay_payment_id text,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'ignored', 'failed')),
+  error_message text,
+  processed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.invoices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_number text NOT NULL UNIQUE,
+  order_id uuid NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE RESTRICT,
+  customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL,
+  document_type text NOT NULL DEFAULT 'RETAIL_RECEIPT' CHECK (document_type IN ('TAX_INVOICE', 'RETAIL_RECEIPT')),
+  seller_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  customer_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  items_snapshot jsonb NOT NULL DEFAULT '[]'::jsonb,
+  tax_breakdown jsonb NOT NULL DEFAULT '{}'::jsonb,
+  subtotal_amount numeric(12, 2) NOT NULL CHECK (subtotal_amount >= 0),
+  discount_amount numeric(12, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+  delivery_fee numeric(12, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
+  tax_amount numeric(12, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+  total_amount numeric(12, 2) NOT NULL CHECK (total_amount >= 0),
+  payment_method text,
+  payment_status text,
+  issued_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_payments_razorpay_order ON public.payments (razorpay_order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_razorpay_payment ON public.payments (razorpay_payment_id);
+CREATE INDEX IF NOT EXISTS idx_invoices_customer ON public.invoices (customer_id, issued_at DESC);
+CREATE INDEX IF NOT EXISTS idx_webhook_events_type ON public.razorpay_webhook_events (event_type, created_at DESC);
+
 
 -- =============================================================================
 -- SECTION 13: INDEXES
@@ -1165,7 +1244,13 @@ BEGIN
       'store_description', v_bs.store_description,
       'is_open_for_orders', coalesce(v_bs.is_open_for_orders, false),
       'cod_enabled', coalesce(v_bs.cod_enabled, false),
-      'newsletter_enabled', coalesce(v_bs.newsletter_enabled, false)
+      'newsletter_enabled', coalesce(v_bs.newsletter_enabled, false),
+      'gst_enabled', coalesce(v_bs.gst_enabled, false),
+      'gst_registration_status', coalesce(v_bs.gst_registration_status, 'unregistered'),
+      'razorpay_enabled', coalesce(v_bs.razorpay_enabled, false),
+      'razorpay_mode', coalesce(v_bs.razorpay_mode, 'test'),
+      'enabled_payment_methods', coalesce(v_bs.enabled_payment_methods, '["upi","card","netbanking","wallet"]'::jsonb),
+      'customer_invoice_download_enabled', coalesce(v_bs.customer_invoice_download_enabled, true)
     ),
     'shipping', jsonb_build_object(
       'delivery_fee', v_ss.delivery_fee,
@@ -1173,7 +1258,12 @@ BEGIN
       'coverage_area', v_ss.coverage_area,
       'delivery_notes', v_ss.delivery_notes,
       'is_delivery_enabled', coalesce(v_ss.is_delivery_enabled, false),
-      'is_pickup_enabled', coalesce(v_ss.is_pickup_enabled, false)
+      'is_pickup_enabled', coalesce(v_ss.is_pickup_enabled, false),
+      'serviceable_pincodes', coalesce(v_ss.serviceable_pincodes, '[]'::jsonb),
+      'delivery_zones', coalesce(v_ss.delivery_zones, '[]'::jsonb),
+      'estimated_delivery_time', v_ss.estimated_delivery_time,
+      'delivery_slots', coalesce(v_ss.delivery_slots, '[]'::jsonb),
+      'delivery_method', coalesce(v_ss.delivery_method, 'insulated_local')
     ),
     'default_tax_rule', CASE WHEN v_tax.id IS NOT NULL THEN jsonb_build_object(
       'id', v_tax.id,
@@ -1301,7 +1391,7 @@ CREATE OR REPLACE FUNCTION public.place_customer_order(p_payload jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_bs public.business_settings;
@@ -1391,8 +1481,23 @@ BEGIN
     IF NOT coalesce(v_bs.cod_enabled, false) THEN
       RAISE EXCEPTION 'Cash on Delivery is currently disabled.';
     END IF;
+  ELSIF v_payment_method = 'razorpay' THEN
+    IF NOT coalesce(v_bs.razorpay_enabled, false) THEN
+      RAISE EXCEPTION 'Online payment via Razorpay is currently disabled.';
+    END IF;
   ELSIF v_payment_method <> 'pending_payment' THEN
     RAISE EXCEPTION 'Unsupported payment method.';
+  END IF;
+
+  IF v_fulfillment = 'delivery'
+     AND jsonb_typeof(v_ss.serviceable_pincodes) = 'array'
+     AND jsonb_array_length(v_ss.serviceable_pincodes) > 0 THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(v_ss.serviceable_pincodes) p
+      WHERE trim(p) = trim(coalesce(v_address ->> 'pincode', ''))
+    ) THEN
+      RAISE EXCEPTION 'Sorry, delivery is not yet available for pincode %.', coalesce(v_address ->> 'pincode', '');
+    END IF;
   END IF;
 
   IF v_items IS NULL OR jsonb_typeof(v_items) <> 'array' OR jsonb_array_length(v_items) = 0 THEN
@@ -1403,14 +1508,16 @@ BEGIN
     v_req_date := (p_payload ->> 'requested_delivery_date')::date;
   END IF;
 
-  -- 3. Resolve customer identity
-  IF auth.uid() IS NOT NULL THEN
-    v_cust_rec := public.ensure_my_customer_record();
-    v_customer_id := v_cust_rec.id;
-    IF v_cust_name = '' THEN v_cust_name := v_cust_rec.full_name; END IF;
-    IF v_cust_email IS NULL THEN v_cust_email := v_cust_rec.email; END IF;
-    IF v_cust_phone IS NULL THEN v_cust_phone := v_cust_rec.phone; END IF;
+  -- 3. Resolve authenticated customer identity
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Please sign in to place an order.';
   END IF;
+
+  v_cust_rec := public.ensure_my_customer_record();
+  v_customer_id := v_cust_rec.id;
+  IF v_cust_name = '' THEN v_cust_name := v_cust_rec.full_name; END IF;
+  IF v_cust_email IS NULL THEN v_cust_email := v_cust_rec.email; END IF;
+  IF v_cust_phone IS NULL THEN v_cust_phone := v_cust_rec.phone; END IF;
 
   IF v_cust_name = '' THEN
     RAISE EXCEPTION 'Customer full name is required.';
@@ -1555,8 +1662,8 @@ BEGIN
     v_subtotal := v_subtotal + v_line_base;
     v_tax_total := v_tax_total + CASE WHEN coalesce(v_tax_rule.is_tax_inclusive, true) THEN 0 ELSE v_line_tax END;
 
-    -- Decrement inventory atomically
-    IF v_prod.track_inventory THEN
+    -- Decrement inventory atomically immediately for COD/pending_payment; Razorpay deducts on verified payment
+    IF v_prod.track_inventory AND v_payment_method <> 'razorpay' THEN
       v_prev_qty := v_prod.stock_quantity;
       v_next_qty := v_prev_qty - v_qty;
       v_next_avail := CASE
@@ -1663,8 +1770,8 @@ BEGIN
   INSERT INTO public.orders (
     order_number, customer_id, customer_name_snapshot, customer_email_snapshot, customer_phone_snapshot,
     delivery_address_snapshot, status, payment_status, payment_method, coupon_id, coupon_code_snapshot,
-    subtotal_amount, discount_amount, delivery_fee, tax_amount, total_amount, notes,
-    idempotency_key, tracking_token, requested_delivery_date
+    subtotal_amount, discount_amount, delivery_fee, tax_amount, tax_snapshot, total_amount, notes,
+    idempotency_key, tracking_token, requested_delivery_date, inventory_deducted, payment_expires_at
   ) VALUES (
     v_order_number,
     v_customer_id,
@@ -1681,11 +1788,19 @@ BEGIN
     v_discount_amount,
     v_delivery_fee,
     v_tax_total,
+    jsonb_build_object(
+      'gst_enabled', coalesce(v_bs.gst_enabled, false),
+      'seller_state', coalesce(v_bs.operating_state, 'Karnataka'),
+      'supply_state', coalesce(nullif(trim(v_address ->> 'state'), ''), coalesce(v_bs.operating_state, 'Karnataka')),
+      'is_inter_state', lower(coalesce(nullif(trim(v_address ->> 'state'), ''), coalesce(v_bs.operating_state, 'Karnataka'))) <> lower(coalesce(v_bs.operating_state, 'Karnataka'))
+    ),
     v_total_amount,
     v_notes,
     v_idempotency_key,
     v_tracking_token,
-    v_req_date
+    v_req_date,
+    (v_payment_method <> 'razorpay'),
+    CASE WHEN v_payment_method = 'razorpay' THEN now() + interval '30 minutes' ELSE NULL END
   )
   RETURNING * INTO v_order;
 
@@ -1715,8 +1830,16 @@ BEGIN
   INSERT INTO public.order_status_history (order_id, from_status, to_status, changed_by_name, note)
   VALUES (v_order.id, NULL, 'Order Placed', v_cust_name, 'Order placed via storefront');
 
-  INSERT INTO public.payments (order_id, payment_method, amount, currency, status)
-  VALUES (v_order.id, v_payment_method, v_total_amount, coalesce(v_bs.currency, 'INR'), 'pending');
+  INSERT INTO public.payments (order_id, customer_id, payment_method, provider, amount, currency, status)
+  VALUES (
+    v_order.id,
+    v_customer_id,
+    v_payment_method,
+    CASE WHEN v_payment_method = 'razorpay' THEN 'razorpay' ELSE 'manual' END,
+    v_total_amount,
+    coalesce(v_bs.currency, 'INR'),
+    CASE WHEN v_payment_method = 'cod' THEN 'cod_pending' WHEN v_payment_method = 'razorpay' THEN 'created' ELSE 'pending' END
+  );
 
   INSERT INTO public.admin_notifications (type, title, message, severity, related_entity_type, related_entity_id)
   VALUES ('order', 'New Customer Order', format('Order %s placed for ₹%s by %s.', v_order.order_number, to_char(v_total_amount, 'FM999999990.00'), v_cust_name), 'info', 'order', v_order.id);
@@ -1851,7 +1974,8 @@ $$;
 GRANT EXECUTE ON FUNCTION public.get_public_store_config() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.validate_coupon_for_cart(text, numeric) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ensure_my_customer_record() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.place_customer_order(jsonb) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.place_customer_order(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.place_customer_order(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.track_guest_order(text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.subscribe_newsletter(text) TO anon, authenticated;
 
@@ -2265,6 +2389,273 @@ GRANT EXECUTE ON FUNCTION public.assign_delivery_staff(uuid, uuid) TO authentica
 GRANT EXECUTE ON FUNCTION public.record_delivery_attempt(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_my_staff_activated() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_provision_staff_record(uuid, text, text, text, text, jsonb, jsonb, boolean, text) TO authenticated;
+
+-- =============================================================================
+-- SECTION 14C: PHASE 4 PAYMENT CONFIRMATION, INVOICES & COD COLLECTION RPCS
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION public.generate_order_invoice(p_order_id uuid)
+RETURNS public.invoices
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_existing public.invoices;
+  v_order public.orders;
+  v_bs public.business_settings;
+  v_items jsonb;
+  v_seq integer;
+  v_prefix text;
+  v_inv_num text;
+  v_doc_type text;
+  v_is_inter boolean;
+  v_cgst numeric(12, 2) := 0;
+  v_sgst numeric(12, 2) := 0;
+  v_igst numeric(12, 2) := 0;
+  v_inv public.invoices;
+BEGIN
+  SELECT * INTO v_existing FROM public.invoices WHERE order_id = p_order_id LIMIT 1;
+  IF FOUND THEN
+    RETURN v_existing;
+  END IF;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found for invoice generation.';
+  END IF;
+
+  SELECT * INTO v_bs FROM public.business_settings WHERE setting_key = 'primary' FOR UPDATE;
+
+  v_prefix := coalesce(nullif(trim(v_bs.invoice_prefix), ''), 'SB-INV');
+  v_seq := coalesce(v_bs.invoice_next_seq, 1);
+  v_inv_num := v_prefix || '-' || to_char(now(), 'YYYY') || '-' || lpad(v_seq::text, 5, '0');
+
+  UPDATE public.business_settings
+  SET invoice_next_seq = v_seq + 1, updated_at = now()
+  WHERE id = v_bs.id;
+
+  v_doc_type := CASE
+    WHEN coalesce(v_bs.gst_enabled, false)
+      AND coalesce(v_bs.gst_registration_status, 'unregistered') = 'registered'
+      AND nullif(trim(coalesce(v_bs.gstin, '')), '') IS NOT NULL
+    THEN 'TAX_INVOICE'
+    ELSE 'RETAIL_RECEIPT'
+  END;
+
+  v_is_inter := coalesce((v_order.tax_snapshot ->> 'is_inter_state')::boolean, false);
+  IF v_order.tax_amount > 0 THEN
+    IF v_is_inter THEN
+      v_igst := v_order.tax_amount;
+    ELSE
+      v_cgst := round((v_order.tax_amount / 2.0)::numeric, 2);
+      v_sgst := v_order.tax_amount - v_cgst;
+    END IF;
+  END IF;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'product_name', oi.product_name_snapshot,
+    'sku', oi.sku_snapshot,
+    'variant', oi.variant_snapshot,
+    'customizations', oi.customizations_snapshot,
+    'quantity', oi.quantity,
+    'unit_price', oi.unit_price,
+    'customization_total', oi.customization_total,
+    'tax_rate', oi.tax_rate_snapshot,
+    'tax_amount', oi.tax_amount_snapshot,
+    'line_total', oi.line_total
+  )), '[]'::jsonb)
+  INTO v_items
+  FROM public.order_items oi
+  WHERE oi.order_id = p_order_id;
+
+  INSERT INTO public.invoices (
+    invoice_number, order_id, customer_id, document_type,
+    seller_snapshot, customer_snapshot, items_snapshot, tax_breakdown,
+    subtotal_amount, discount_amount, delivery_fee, tax_amount, total_amount,
+    payment_method, payment_status
+  ) VALUES (
+    v_inv_num,
+    v_order.id,
+    v_order.customer_id,
+    v_doc_type,
+    jsonb_build_object(
+      'business_name', coalesce(v_bs.business_name, 'Scoopy Bliss'),
+      'address', v_bs.store_address,
+      'city', v_bs.operating_city,
+      'state', v_bs.operating_state,
+      'country', v_bs.operating_country,
+      'gstin', v_bs.gstin,
+      'contact_email', v_bs.contact_email,
+      'contact_phone', v_bs.contact_phone,
+      'footer', v_bs.invoice_footer
+    ),
+    jsonb_build_object(
+      'name', v_order.customer_name_snapshot,
+      'email', v_order.customer_email_snapshot,
+      'phone', v_order.customer_phone_snapshot,
+      'delivery_address', v_order.delivery_address_snapshot
+    ),
+    v_items,
+    jsonb_build_object(
+      'is_inter_state', v_is_inter,
+      'cgst_amount', v_cgst,
+      'sgst_amount', v_sgst,
+      'igst_amount', v_igst
+    ),
+    v_order.subtotal_amount,
+    v_order.discount_amount,
+    v_order.delivery_fee,
+    v_order.tax_amount,
+    v_order.total_amount,
+    v_order.payment_method,
+    v_order.payment_status
+  )
+  RETURNING * INTO v_inv;
+
+  RETURN v_inv;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.confirm_paid_order(
+  p_order_id uuid,
+  p_razorpay_order_id text,
+  p_razorpay_payment_id text,
+  p_payment_method text,
+  p_amount numeric,
+  p_raw_payload jsonb DEFAULT '{}'::jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders;
+  v_item record;
+  v_prod public.products;
+  v_prev_qty integer;
+  v_next_qty integer;
+  v_next_avail text;
+  v_inv public.invoices;
+BEGIN
+  IF current_setting('role', true) NOT IN ('postgres', 'service_role', 'supabase_admin') THEN
+    RAISE EXCEPTION 'Unauthorized: service role required.';
+  END IF;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found.';
+  END IF;
+
+  -- Idempotent exit if already paid and inventory deducted
+  IF v_order.payment_status = 'paid' AND v_order.inventory_deducted THEN
+    v_inv := public.generate_order_invoice(v_order.id);
+    RETURN jsonb_build_object('order', to_jsonb(v_order), 'invoice', to_jsonb(v_inv), 'already_confirmed', true);
+  END IF;
+
+  -- Deduct inventory atomically exactly once
+  IF NOT coalesce(v_order.inventory_deducted, false) THEN
+    FOR v_item IN SELECT * FROM public.order_items WHERE order_id = v_order.id
+    LOOP
+      SELECT * INTO v_prod FROM public.products WHERE id = v_item.product_id FOR UPDATE;
+      IF FOUND AND v_prod.track_inventory THEN
+        v_prev_qty := v_prod.stock_quantity;
+        v_next_qty := greatest(v_prev_qty - v_item.quantity, 0);
+        v_next_avail := CASE
+          WHEN v_next_qty = 0 THEN 'out_of_stock'
+          WHEN v_next_qty <= v_prod.min_stock_level THEN 'low_stock'
+          ELSE 'in_stock'
+        END;
+
+        UPDATE public.products
+        SET stock_quantity = v_next_qty, availability_status = v_next_avail, updated_at = now()
+        WHERE id = v_prod.id;
+
+        INSERT INTO public.stock_movements (
+          product_id, movement_type, quantity_delta, previous_quantity, new_quantity, reason, actor_name
+        ) VALUES (
+          v_prod.id, 'sale', -v_item.quantity, v_prev_qty, v_next_qty, 'Verified Razorpay order ' || v_order.order_number, v_order.customer_name_snapshot
+        );
+      END IF;
+    END LOOP;
+  END IF;
+
+  UPDATE public.orders
+  SET payment_status = 'paid',
+      status = CASE WHEN status = 'Order Placed' THEN 'Order Confirmed' ELSE status END,
+      razorpay_order_id = coalesce(p_razorpay_order_id, razorpay_order_id),
+      inventory_deducted = true,
+      updated_at = now()
+  WHERE id = v_order.id
+  RETURNING * INTO v_order;
+
+  UPDATE public.payments
+  SET razorpay_order_id = coalesce(p_razorpay_order_id, razorpay_order_id),
+      razorpay_payment_id = coalesce(p_razorpay_payment_id, razorpay_payment_id),
+      payment_method = coalesce(nullif(p_payment_method, ''), payment_method),
+      provider = 'razorpay',
+      provider_reference = coalesce(p_razorpay_payment_id, provider_reference),
+      status = 'paid',
+      paid_at = coalesce(paid_at, now()),
+      verified_at = now(),
+      metadata = coalesce(metadata, '{}'::jsonb) || coalesce(p_raw_payload, '{}'::jsonb),
+      updated_at = now()
+  WHERE order_id = v_order.id;
+
+  IF v_order.status = 'Order Confirmed' THEN
+    INSERT INTO public.order_status_history (order_id, from_status, to_status, changed_by_name, note)
+    VALUES (v_order.id, 'Order Placed', 'Order Confirmed', 'Razorpay Verification', 'Payment verified and confirmed (' || coalesce(p_razorpay_payment_id, '') || ')');
+  END IF;
+
+  v_inv := public.generate_order_invoice(v_order.id);
+
+  INSERT INTO public.admin_notifications (type, title, message, severity, related_entity_type, related_entity_id)
+  VALUES ('order', 'Payment Verified: ' || v_order.order_number, format('₹%s received via Razorpay (%s).', to_char(p_amount, 'FM999999990.00'), coalesce(p_razorpay_payment_id, '')), 'info', 'order', v_order.id);
+
+  RETURN jsonb_build_object('order', to_jsonb(v_order), 'invoice', to_jsonb(v_inv), 'already_confirmed', false);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.mark_cod_collected(p_order_id uuid)
+RETURNS public.orders
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders;
+  v_actor_name text;
+BEGIN
+  IF NOT (public.is_admin() OR public.has_permission('delivery.update') OR public.has_permission('orders.confirm')) THEN
+    RAISE EXCEPTION 'Unauthorized to mark COD collected.';
+  END IF;
+
+  UPDATE public.orders
+  SET payment_status = 'paid', updated_at = now()
+  WHERE id = p_order_id AND payment_method = 'cod'
+  RETURNING * INTO v_order;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'COD order not found.';
+  END IF;
+
+  UPDATE public.payments
+  SET status = 'paid', paid_at = now(), verified_at = now(), updated_at = now()
+  WHERE order_id = p_order_id;
+
+  PERFORM public.generate_order_invoice(p_order_id);
+
+  SELECT coalesce(nullif(trim(full_name), ''), email, 'Staff') INTO v_actor_name FROM public.profiles WHERE id = auth.uid();
+  INSERT INTO public.activity_logs (actor_id, actor_name, action, entity_type, entity_id, entity_label)
+  VALUES (auth.uid(), v_actor_name, 'cod_payment_collected', 'order', p_order_id, v_order.order_number);
+
+  RETURN v_order;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.generate_order_invoice(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_cod_collected(uuid) TO authenticated;
 
 -- Updated-at and normalization triggers
 DROP TRIGGER IF EXISTS trg_products_category_hierarchy ON public.products;
@@ -2769,6 +3160,29 @@ CREATE POLICY "activity_logs_staff_insert" ON public.activity_logs FOR INSERT TO
 DROP POLICY IF EXISTS "activity_logs_staff_read" ON public.activity_logs;
 CREATE POLICY "activity_logs_staff_read" ON public.activity_logs FOR SELECT TO authenticated
   USING (public.has_permission('staff.view') OR public.has_permission('reports.view'));
+
+-- =============================================================================
+-- SECTION 15D: PHASE 4 PAYMENTS, INVOICES & WEBHOOKS RLS POLICIES
+-- =============================================================================
+
+ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.razorpay_webhook_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "invoices_admin_all" ON public.invoices;
+CREATE POLICY "invoices_admin_all" ON public.invoices FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "invoices_customer_self_select" ON public.invoices;
+CREATE POLICY "invoices_customer_self_select" ON public.invoices FOR SELECT TO authenticated
+  USING (customer_id IN (SELECT id FROM public.customers WHERE profile_id = auth.uid()));
+
+DROP POLICY IF EXISTS "payments_customer_self_select" ON public.payments;
+CREATE POLICY "payments_customer_self_select" ON public.payments FOR SELECT TO authenticated
+  USING (customer_id IN (SELECT id FROM public.customers WHERE profile_id = auth.uid()));
+
+DROP POLICY IF EXISTS "razorpay_webhook_events_admin_select" ON public.razorpay_webhook_events;
+CREATE POLICY "razorpay_webhook_events_admin_select" ON public.razorpay_webhook_events FOR SELECT TO authenticated
+  USING (public.is_admin());
 
 
 -- =============================================================================

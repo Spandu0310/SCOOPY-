@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  CreditCard,
   FolderTree,
   IceCreamCone,
   Image,
@@ -54,6 +55,7 @@ const NAV_GROUPS = [
     group: 'Operations',
     items: [
       { to: '/admin/orders', label: 'Orders', icon: ShoppingBag },
+      { to: '/admin/payments', label: 'Payments & Invoices', icon: CreditCard },
       { to: '/admin/customers', label: 'Customers', icon: Users },
       { to: '/admin/suppliers', label: 'Suppliers', icon: Truck },
     ],

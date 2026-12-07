@@ -36,6 +36,24 @@ const INITIAL_SETTINGS = {
   default_tax_rule_id: '',
   shipping_setting_id: '',
   is_open_for_orders: false,
+  cod_enabled: false,
+  newsletter_enabled: false,
+  gst_enabled: false,
+  gst_registration_status: 'unregistered',
+  razorpay_enabled: false,
+  razorpay_mode: 'test',
+  enabled_payment_methods: ['upi', 'card', 'netbanking', 'wallet'],
+  invoice_prefix: 'SB-INV',
+  invoice_next_seq: 1,
+  invoice_footer: '',
+  customer_invoice_download_enabled: true,
+  notification_settings: {
+    order_confirmation: true,
+    payment_success: true,
+    payment_failure: true,
+    refund_notice: true,
+    admin_payment_alerts: true,
+  },
 };
 
 const INITIAL_SHIPPING = {
@@ -45,7 +63,22 @@ const INITIAL_SHIPPING = {
   delivery_notes: '',
   is_delivery_enabled: false,
   is_pickup_enabled: false,
+  serviceable_pincodes: '',
+  delivery_zones: '',
+  estimated_delivery_time: '',
+  delivery_slots: '',
+  delivery_method: 'insulated_local',
 };
+
+const TABS = [
+  { id: 'business', label: 'A. Business Info' },
+  { id: 'payments', label: 'B. Payments' },
+  { id: 'gst', label: 'C. GST & Tax' },
+  { id: 'invoices', label: 'D. Invoices' },
+  { id: 'shipping', label: 'E. Shipping' },
+  { id: 'notifications', label: 'F. Notifications' },
+  { id: 'profile', label: 'My Profile' },
+];
 
 export function SettingsPage() {
   const toast = useToast();
@@ -76,24 +109,27 @@ export function SettingsPage() {
       setTaxRules(taxes);
       if (biz) {
         setForm({
-          business_name: biz.business_name || 'Scoopy Bliss',
-          tagline: biz.tagline || 'Every Scoop, A Little Happiness!',
-          website_title: biz.website_title || 'Scoopy Bliss — Ice Creams & Desserts',
+          ...INITIAL_SETTINGS,
+          ...biz,
           logo_url: biz.logo_url || '',
           logo_path: biz.logo_path || '',
           contact_email: biz.contact_email || '',
           contact_phone: biz.contact_phone || '',
           gstin: biz.gstin || '',
           support_hours: biz.support_hours || '',
-          currency: biz.currency || 'INR',
-          operating_country: biz.operating_country || 'India',
-          operating_state: biz.operating_state || 'Karnataka',
           operating_city: biz.operating_city || '',
           store_address: biz.store_address || '',
           store_description: biz.store_description || '',
           default_tax_rule_id: biz.default_tax_rule_id || '',
           shipping_setting_id: biz.shipping_setting_id || '',
-          is_open_for_orders: Boolean(biz.is_open_for_orders),
+          invoice_footer: biz.invoice_footer || '',
+          enabled_payment_methods: Array.isArray(biz.enabled_payment_methods)
+            ? biz.enabled_payment_methods
+            : INITIAL_SETTINGS.enabled_payment_methods,
+          notification_settings: {
+            ...INITIAL_SETTINGS.notification_settings,
+            ...(biz.notification_settings || {}),
+          },
         });
       }
       if (ship) {
@@ -104,6 +140,13 @@ export function SettingsPage() {
           delivery_notes: ship.delivery_notes || '',
           is_delivery_enabled: Boolean(ship.is_delivery_enabled),
           is_pickup_enabled: Boolean(ship.is_pickup_enabled),
+          serviceable_pincodes: Array.isArray(ship.serviceable_pincodes)
+            ? ship.serviceable_pincodes.join(', ')
+            : '',
+          delivery_zones: Array.isArray(ship.delivery_zones) ? ship.delivery_zones.join(', ') : '',
+          estimated_delivery_time: ship.estimated_delivery_time || '',
+          delivery_slots: Array.isArray(ship.delivery_slots) ? ship.delivery_slots.join(', ') : '',
+          delivery_method: ship.delivery_method || 'insulated_local',
         });
       }
     } catch (err) {
@@ -150,7 +193,8 @@ export function SettingsPage() {
     setSaving(true);
     try {
       await saveBusinessSettings(form);
-      toast.success('Business & website settings saved.');
+      toast.success('Settings saved.');
+      await load();
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -162,9 +206,12 @@ export function SettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const saved = await saveShippingSettings(shipping);
-      setForm((p) => ({ ...p, shipping_setting_id: saved.id }));
+      const savedShip = await saveShippingSettings(shipping);
+      if (savedShip?.id && form.shipping_setting_id !== savedShip.id) {
+        await saveBusinessSettings({ ...form, shipping_setting_id: savedShip.id });
+      }
       toast.success('Shipping settings saved.');
+      await load();
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -172,7 +219,7 @@ export function SettingsPage() {
     }
   };
 
-  const handleSaveAdminProfile = async (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!user?.id) return;
     setSaving(true);
@@ -187,6 +234,15 @@ export function SettingsPage() {
     }
   };
 
+  const togglePaymentMethod = (method) => {
+    setForm((p) => ({
+      ...p,
+      enabled_payment_methods: p.enabled_payment_methods.includes(method)
+        ? p.enabled_payment_methods.filter((m) => m !== method)
+        : [...p.enabled_payment_methods, method],
+    }));
+  };
+
   if (loading) return <LoadingState message="Loading settings..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
@@ -195,24 +251,20 @@ export function SettingsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-heading text-lg font-bold text-brand-chocolate">
-            Settings, Shipping &amp; Admin Profile
+            Business, Payment, GST &amp; Shipping Settings
           </h2>
           <p className="text-sm text-brand-taupe">
-            Configure Scoopy Bliss brand identity, shipping parameters, and your administrator profile. Unconfirmed details remain blank until provided.
+            Manage store configuration, Razorpay &amp; COD options, GST rules, invoices, and delivery zones.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: 'business', label: 'Business & Website' },
-            { id: 'shipping', label: 'Shipping Settings' },
-            { id: 'profile', label: 'My Admin Profile' },
-          ].map((t) => (
+        <div className="flex flex-wrap gap-1.5">
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold ${
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
                 tab === t.id
                   ? 'bg-brand-pinkDeep text-white'
                   : 'border border-brand-border bg-white text-brand-chocolate hover:bg-brand-paleBlush'
@@ -224,303 +276,429 @@ export function SettingsPage() {
         </div>
       </div>
 
+      {/* A. BUSINESS INFO */}
       {tab === 'business' && (
-        <form
-          onSubmit={handleSaveBusiness}
-          className="space-y-6 rounded-2xl border border-brand-border bg-white p-6 shadow-card"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form onSubmit={handleSaveBusiness} className="space-y-6 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_1fr]">
             <div>
-              <label htmlFor="st-name" className="mb-1 block text-sm font-medium">Business Name *</label>
-              <input
-                id="st-name"
-                type="text"
-                value={form.business_name}
-                onChange={(e) => setForm((p) => ({ ...p, business_name: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
+              <ImageUploader
+                label="Brand Logo"
+                imageUrl={form.logo_url || defaultLogo}
+                onUpload={handleLogoUpload}
+                onRemove={form.logo_url ? handleLogoRemove : undefined}
               />
             </div>
-            <div>
-              <label htmlFor="st-tag" className="mb-1 block text-sm font-medium">Tagline</label>
-              <input
-                id="st-tag"
-                type="text"
-                value={form.tagline}
-                onChange={(e) => setForm((p) => ({ ...p, tagline: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-webtitle" className="mb-1 block text-sm font-medium">Website Title</label>
-              <input
-                id="st-webtitle"
-                type="text"
-                value={form.website_title}
-                onChange={(e) => setForm((p) => ({ ...p, website_title: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-taxref" className="mb-1 block text-sm font-medium">Default Tax Rule</label>
-              <select
-                id="st-taxref"
-                value={form.default_tax_rule_id}
-                onChange={(e) => setForm((p) => ({ ...p, default_tax_rule_id: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border bg-white px-3.5 py-2.5 text-sm"
-              >
-                <option value="">Unset / Confirm later</option>
-                {taxRules.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Business Name *</label>
+                <input
+                  type="text"
+                  value={form.business_name}
+                  onChange={(e) => setForm((p) => ({ ...p, business_name: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Tagline</label>
+                <input
+                  type="text"
+                  value={form.tagline}
+                  onChange={(e) => setForm((p) => ({ ...p, tagline: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Contact Email</label>
+                <input
+                  type="email"
+                  value={form.contact_email}
+                  onChange={(e) => setForm((p) => ({ ...p, contact_email: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Contact Phone</label>
+                <input
+                  type="tel"
+                  value={form.contact_phone}
+                  onChange={(e) => setForm((p) => ({ ...p, contact_phone: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Operating City</label>
+                <input
+                  type="text"
+                  value={form.operating_city}
+                  onChange={(e) => setForm((p) => ({ ...p, operating_city: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Registered State</label>
+                <input
+                  type="text"
+                  value={form.operating_state}
+                  onChange={(e) => setForm((p) => ({ ...p, operating_state: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold">Store Address</label>
+                <input
+                  type="text"
+                  value={form.store_address}
+                  onChange={(e) => setForm((p) => ({ ...p, store_address: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold">Store Description</label>
+                <textarea
+                  rows={2}
+                  value={form.store_description}
+                  onChange={(e) => setForm((p) => ({ ...p, store_description: e.target.value }))}
+                  className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+                />
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm font-medium sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={form.is_open_for_orders}
+                  onChange={(e) => setForm((p) => ({ ...p, is_open_for_orders: e.target.checked }))}
+                />
+                Store Open for Online Orders
+              </label>
             </div>
           </div>
-
-          <ImageUploader
-            label="Brand Logo (Storage Bucket: brand-logo)"
-            imageUrl={form.logo_url || defaultLogo}
-            allowSvg
-            helperText="JPEG, PNG, WebP, or SVG up to 5 MB. Showing supplied Scoopy Bliss logo until replaced."
-            onUpload={handleLogoUpload}
-            onRemove={form.logo_url ? handleLogoRemove : undefined}
-          />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="st-email" className="mb-1 block text-sm font-medium">Contact Email</label>
-              <input
-                id="st-email"
-                type="email"
-                value={form.contact_email}
-                onChange={(e) => setForm((p) => ({ ...p, contact_email: e.target.value }))}
-                placeholder="Unconfirmed — leave blank until ready"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-phone" className="mb-1 block text-sm font-medium">Contact Phone</label>
-              <input
-                id="st-phone"
-                type="tel"
-                value={form.contact_phone}
-                onChange={(e) => setForm((p) => ({ ...p, contact_phone: e.target.value }))}
-                placeholder="Unconfirmed — leave blank until ready"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-gstin" className="mb-1 block text-sm font-medium">GSTIN (only when registered)</label>
-              <input
-                id="st-gstin"
-                type="text"
-                value={form.gstin}
-                onChange={(e) => setForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))}
-                placeholder="Unconfirmed — leave blank"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 font-mono text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-hours" className="mb-1 block text-sm font-medium">Operating / Support Hours</label>
-              <input
-                id="st-hours"
-                type="text"
-                value={form.support_hours}
-                onChange={(e) => setForm((p) => ({ ...p, support_hours: e.target.value }))}
-                placeholder="Unconfirmed — leave blank"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-country" className="mb-1 block text-sm font-medium">Country</label>
-              <input
-                id="st-country"
-                type="text"
-                value={form.operating_country}
-                onChange={(e) => setForm((p) => ({ ...p, operating_country: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-state" className="mb-1 block text-sm font-medium">State</label>
-              <input
-                id="st-state"
-                type="text"
-                value={form.operating_state}
-                onChange={(e) => setForm((p) => ({ ...p, operating_state: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-city" className="mb-1 block text-sm font-medium">Operating City</label>
-              <input
-                id="st-city"
-                type="text"
-                value={form.operating_city}
-                onChange={(e) => setForm((p) => ({ ...p, operating_city: e.target.value }))}
-                placeholder="Not yet finalized"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="st-curr" className="mb-1 block text-sm font-medium">Currency</label>
-              <input
-                id="st-curr"
-                type="text"
-                value={form.currency}
-                onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value }))}
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="st-addr" className="mb-1 block text-sm font-medium">Store Address</label>
-            <textarea
-              id="st-addr"
-              rows={2}
-              value={form.store_address}
-              onChange={(e) => setForm((p) => ({ ...p, store_address: e.target.value }))}
-              placeholder="Not yet finalized"
-              className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="st-desc" className="mb-1 block text-sm font-medium">Store Information</label>
-            <textarea
-              id="st-desc"
-              rows={3}
-              value={form.store_description}
-              onChange={(e) => setForm((p) => ({ ...p, store_description: e.target.value }))}
-              className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-brand-border pt-4">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-brand-chocolate">
-              <input
-                type="checkbox"
-                checked={form.is_open_for_orders}
-                onChange={(e) => setForm((p) => ({ ...p, is_open_for_orders: e.target.checked }))}
-                className="h-4 w-4 rounded border-brand-border"
-              />
-              Store Open for Orders (used in future storefront phase)
-            </label>
+          <div className="flex justify-end border-t border-brand-border pt-4">
             <Button type="submit" loading={saving}>
-              <Save className="h-4 w-4" aria-hidden="true" />
-              Save Business Settings
+              <Save className="h-4 w-4" />
+              Save Business Info
             </Button>
           </div>
         </form>
       )}
 
-      {tab === 'shipping' && (
-        <form
-          onSubmit={handleSaveShipping}
-          className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="sh-fee" className="mb-1 block text-sm font-medium">Delivery Charge (₹)</label>
+      {/* B. PAYMENT SETTINGS */}
+      {tab === 'payments' && (
+        <form onSubmit={handleSaveBusiness} className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="rounded-xl bg-brand-paleBlush/60 p-4 text-xs text-brand-chocolate">
+            Razorpay Key Secret and Webhook Secret are stored exclusively in Supabase Edge Function Secrets — never displayed or stored in browser settings.
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2.5 rounded-xl border border-brand-border p-4 text-sm font-semibold">
               <input
-                id="sh-fee"
+                type="checkbox"
+                checked={form.razorpay_enabled}
+                onChange={(e) => setForm((p) => ({ ...p, razorpay_enabled: e.target.checked }))}
+              />
+              Enable Razorpay Online Payments
+            </label>
+
+            <label className="flex items-center gap-2.5 rounded-xl border border-brand-border p-4 text-sm font-semibold">
+              <input
+                type="checkbox"
+                checked={form.cod_enabled}
+                onChange={(e) => setForm((p) => ({ ...p, cod_enabled: e.target.checked }))}
+              />
+              Enable Cash on Delivery (COD)
+            </label>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Razorpay Mode</label>
+              <select
+                value={form.razorpay_mode}
+                onChange={(e) => setForm((p) => ({ ...p, razorpay_mode: e.target.value }))}
+                className="w-full rounded-xl border border-brand-border bg-white px-3.5 py-2.5 text-sm"
+              >
+                <option value="test">Test Mode (Recommended during setup)</option>
+                <option value="live">Live Mode (Requires verified live keys)</option>
+              </select>
+            </div>
+
+            <div>
+              <span className="mb-1 block text-xs font-semibold">Enabled Razorpay Methods</span>
+              <div className="flex flex-wrap gap-2">
+                {['upi', 'card', 'netbanking', 'wallet'].map((m) => (
+                  <label key={m} className="inline-flex items-center gap-1.5 rounded-xl border border-brand-border px-3 py-1.5 text-xs uppercase">
+                    <input
+                      type="checkbox"
+                      checked={form.enabled_payment_methods.includes(m)}
+                      onChange={() => togglePaymentMethod(m)}
+                    />
+                    {m}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end border-t border-brand-border pt-4">
+            <Button type="submit" loading={saving}>
+              <Save className="h-4 w-4" />
+              Save Payment Settings
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* C. GST SETTINGS */}
+      {tab === 'gst' && (
+        <form onSubmit={handleSaveBusiness} className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2.5 text-sm font-semibold sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.gst_enabled}
+                onChange={(e) => setForm((p) => ({ ...p, gst_enabled: e.target.checked }))}
+              />
+              Enable GST Calculation &amp; Breakdown
+            </label>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">GST Registration Status</label>
+              <select
+                value={form.gst_registration_status}
+                onChange={(e) => setForm((p) => ({ ...p, gst_registration_status: e.target.value }))}
+                className="w-full rounded-xl border border-brand-border bg-white px-3.5 py-2.5 text-sm"
+              >
+                <option value="unregistered">Unregistered (Issues Retail Receipt)</option>
+                <option value="registered">Regular GST Registered (Issues Tax Invoice)</option>
+                <option value="composition">Composition Scheme</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">GSTIN (only if registered)</label>
+              <input
+                type="text"
+                value={form.gstin}
+                onChange={(e) => setForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))}
+                placeholder="15-character GSTIN"
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm uppercase"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Default Store Tax Rule</label>
+              <select
+                value={form.default_tax_rule_id}
+                onChange={(e) => setForm((p) => ({ ...p, default_tax_rule_id: e.target.value }))}
+                className="w-full rounded-xl border border-brand-border bg-white px-3.5 py-2.5 text-sm"
+              >
+                <option value="">None (Unset)</option>
+                {taxRules.map((tr) => (
+                  <option key={tr.id} value={tr.id}>
+                    {tr.name} ({Number(tr.cgst_rate) + Number(tr.sgst_rate) + Number(tr.igst_rate)}%)
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end border-t border-brand-border pt-4">
+            <Button type="submit" loading={saving}>
+              <Save className="h-4 w-4" />
+              Save GST Settings
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* D. INVOICE SETTINGS */}
+      {tab === 'invoices' && (
+        <form onSubmit={handleSaveBusiness} className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Invoice Prefix</label>
+              <input
+                type="text"
+                value={form.invoice_prefix}
+                onChange={(e) => setForm((p) => ({ ...p, invoice_prefix: e.target.value.toUpperCase() }))}
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm uppercase"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Next Sequence Number</label>
+              <input
+                type="number"
+                min="1"
+                value={form.invoice_next_seq}
+                onChange={(e) => setForm((p) => ({ ...p, invoice_next_seq: e.target.value }))}
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Invoice Footer Note</label>
+              <input
+                type="text"
+                value={form.invoice_footer}
+                onChange={(e) => setForm((p) => ({ ...p, invoice_footer: e.target.value }))}
+                placeholder="Thank you for ordering from Scoopy Bliss!"
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.customer_invoice_download_enabled}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, customer_invoice_download_enabled: e.target.checked }))
+                }
+              />
+              Allow Customers to Download/Print Paid Order Invoices
+            </label>
+          </div>
+          <div className="flex justify-end border-t border-brand-border pt-4">
+            <Button type="submit" loading={saving}>
+              <Save className="h-4 w-4" />
+              Save Invoice Settings
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* E. SHIPPING SETTINGS */}
+      {tab === 'shipping' && (
+        <form onSubmit={handleSaveShipping} className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Base Delivery Fee (INR)</label>
+              <input
                 type="number"
                 step="0.01"
                 min="0"
                 value={shipping.delivery_fee}
                 onChange={(e) => setShipping((p) => ({ ...p, delivery_fee: e.target.value }))}
-                placeholder="Unconfirmed — leave blank"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
               />
             </div>
             <div>
-              <label htmlFor="sh-thresh" className="mb-1 block text-sm font-medium">
-                Free Delivery Threshold (₹)
-              </label>
+              <label className="mb-1 block text-xs font-semibold">Free Delivery Threshold (INR)</label>
               <input
-                id="sh-thresh"
                 type="number"
                 step="0.01"
                 min="0"
                 value={shipping.free_delivery_threshold}
-                onChange={(e) => setShipping((p) => ({ ...p, free_delivery_threshold: e.target.value }))}
-                placeholder="Unconfirmed — leave blank"
-                className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
+                onChange={(e) =>
+                  setShipping((p) => ({ ...p, free_delivery_threshold: e.target.value }))
+                }
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="sh-cov" className="mb-1 block text-sm font-medium">
-              Delivery Coverage Area / Pincodes
-            </label>
-            <input
-              id="sh-cov"
-              type="text"
-              value={shipping.coverage_area}
-              onChange={(e) => setShipping((p) => ({ ...p, coverage_area: e.target.value }))}
-              placeholder="Unconfirmed — city & pincodes to be confirmed"
-              className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="sh-notes" className="mb-1 block text-sm font-medium">Delivery Notes</label>
-            <textarea
-              id="sh-notes"
-              rows={3}
-              value={shipping.delivery_notes}
-              onChange={(e) => setShipping((p) => ({ ...p, delivery_notes: e.target.value }))}
-              className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-6">
-            <label className="inline-flex items-center gap-2 text-sm font-medium">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                Serviceable Pincodes (comma-separated, leave blank for any)
+              </label>
               <input
-                type="checkbox"
-                checked={shipping.is_delivery_enabled}
-                onChange={(e) => setShipping((p) => ({ ...p, is_delivery_enabled: e.target.checked }))}
+                type="text"
+                value={shipping.serviceable_pincodes}
+                onChange={(e) => setShipping((p) => ({ ...p, serviceable_pincodes: e.target.value }))}
+                placeholder="560001, 560002"
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
               />
-              Enable Home Delivery (future checkout)
-            </label>
-            <label className="inline-flex items-center gap-2 text-sm font-medium">
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Estimated Delivery Time</label>
               <input
-                type="checkbox"
-                checked={shipping.is_pickup_enabled}
-                onChange={(e) => setShipping((p) => ({ ...p, is_pickup_enabled: e.target.checked }))}
+                type="text"
+                value={shipping.estimated_delivery_time}
+                onChange={(e) =>
+                  setShipping((p) => ({ ...p, estimated_delivery_time: e.target.value }))
+                }
+                placeholder="30-45 mins (insulated pack)"
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
               />
-              Enable Store Pickup (future option)
-            </label>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Coverage Area &amp; Notes</label>
+              <input
+                type="text"
+                value={shipping.coverage_area}
+                onChange={(e) => setShipping((p) => ({ ...p, coverage_area: e.target.value }))}
+                className="w-full rounded-xl border border-brand-border px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div className="flex flex-wrap gap-5 sm:col-span-2">
+              <label className="inline-flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={shipping.is_delivery_enabled}
+                  onChange={(e) =>
+                    setShipping((p) => ({ ...p, is_delivery_enabled: e.target.checked }))
+                  }
+                />
+                Home Delivery Enabled
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={shipping.is_pickup_enabled}
+                  onChange={(e) =>
+                    setShipping((p) => ({ ...p, is_pickup_enabled: e.target.checked }))
+                  }
+                />
+                Store Pickup Enabled
+              </label>
+            </div>
           </div>
 
           <div className="flex justify-end border-t border-brand-border pt-4">
             <Button type="submit" loading={saving}>
-              <Save className="h-4 w-4" aria-hidden="true" />
+              <Save className="h-4 w-4" />
               Save Shipping Settings
             </Button>
           </div>
         </form>
       )}
 
-      {tab === 'profile' && (
-        <form
-          onSubmit={handleSaveAdminProfile}
-          className="space-y-5 rounded-2xl border border-brand-border bg-white p-6 shadow-card max-w-xl"
-        >
-          <div>
-            <label className="mb-1 block text-sm font-medium text-brand-taupe">Administrator Email</label>
-            <input
-              type="text"
-              disabled
-              value={profile?.email || user?.email || ''}
-              className="w-full rounded-xl border border-brand-border bg-brand-cream/60 px-3.5 py-2.5 text-sm text-brand-taupe"
-            />
+      {/* F. NOTIFICATIONS */}
+      {tab === 'notifications' && (
+        <form onSubmit={handleSaveBusiness} className="space-y-4 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              ['order_confirmation', 'Order Confirmation Notifications'],
+              ['payment_success', 'Payment Success Notifications'],
+              ['payment_failure', 'Payment Failure Alerts'],
+              ['refund_notice', 'Refund Processed Notifications'],
+              ['admin_payment_alerts', 'Admin Payment & Reconciliation Alerts'],
+            ].map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2.5 rounded-xl border border-brand-border p-3.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.notification_settings[key])}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      notification_settings: {
+                        ...p.notification_settings,
+                        [key]: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                {label}
+              </label>
+            ))}
           </div>
+          <div className="flex justify-end border-t border-brand-border pt-4">
+            <Button type="submit" loading={saving}>
+              <Save className="h-4 w-4" />
+              Save Notification Preferences
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* ADMIN PROFILE */}
+      {tab === 'profile' && (
+        <form onSubmit={handleSaveProfile} className="max-w-xl space-y-4 rounded-2xl border border-brand-border bg-white p-6 shadow-card">
           <div>
-            <label htmlFor="ap-name" className="mb-1 block text-sm font-medium">Full Name</label>
+            <label className="mb-1 block text-xs font-semibold">Full Name</label>
             <input
-              id="ap-name"
               type="text"
               value={adminProfile.full_name}
               onChange={(e) => setAdminProfile((p) => ({ ...p, full_name: e.target.value }))}
@@ -528,21 +706,18 @@ export function SettingsPage() {
             />
           </div>
           <div>
-            <label htmlFor="ap-phone" className="mb-1 block text-sm font-medium">Phone</label>
+            <label className="mb-1 block text-xs font-semibold">Phone</label>
             <input
-              id="ap-phone"
               type="tel"
               value={adminProfile.phone}
               onChange={(e) => setAdminProfile((p) => ({ ...p, phone: e.target.value }))}
               className="w-full rounded-xl border border-brand-border px-3.5 py-2.5 text-sm"
             />
           </div>
-          <div className="flex justify-end border-t border-brand-border pt-4">
-            <Button type="submit" loading={saving}>
-              <Save className="h-4 w-4" aria-hidden="true" />
-              Update Admin Profile
-            </Button>
-          </div>
+          <Button type="submit" loading={saving}>
+            <Save className="h-4 w-4" />
+            Save Profile
+          </Button>
         </form>
       )}
     </div>

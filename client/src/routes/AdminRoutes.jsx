@@ -12,6 +12,7 @@ import { FlavoursSizesPage } from '../pages/admin/FlavoursSizesPage';
 import { InventoryPage } from '../pages/admin/InventoryPage';
 import { OffersCouponsPage } from '../pages/admin/OffersCouponsPage';
 import { OrdersPage } from '../pages/admin/OrdersPage';
+import { PaymentsPage } from '../pages/admin/PaymentsPage';
 import { ProductsPage } from '../pages/admin/ProductsPage';
 import { ReportsPage } from '../pages/admin/ReportsPage';
 import { SettingsPage } from '../pages/admin/SettingsPage';
@@ -42,6 +43,7 @@ export function AdminRoutes() {
         <Route path="offers" element={<OffersCouponsPage />} />
         <Route path="banners" element={<BannersPage />} />
         <Route path="orders" element={<OrdersPage />} />
+        <Route path="payments" element={<PaymentsPage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="staff" element={<StaffPage initialTab="list" />} />
         <Route path="staff/new" element={<StaffPage initialTab="new" />} />

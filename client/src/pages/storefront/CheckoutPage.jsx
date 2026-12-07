@@ -6,9 +6,15 @@ import { useCart } from '../../context/CartContext';
 import { useStoreConfig } from '../../context/StoreConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { listMyAddresses } from '../../services/storefront/accountService';
-import { placeCustomerOrder, validateCoupon } from '../../services/storefront/checkoutService';
+import {
+  createRazorpayOrder,
+  loadRazorpayScript,
+  placeCustomerOrder,
+  validateCoupon,
+  verifyRazorpayPayment,
+} from '../../services/storefront/checkoutService';
 import { formatINR } from '../../utils/formatters';
-import { getCustomizationUnitTotal } from '../../utils/pricing';
+import { getCustomizationUnitTotal, isPincodeServiceable } from '../../utils/pricing';
 
 export function CheckoutPage() {
   const { items, coupon, setCoupon, fulfillmentMethod, setFulfillmentMethod, summary, clearCart } =
@@ -38,7 +44,7 @@ export function CheckoutPage() {
   });
 
   const [paymentMethod, setPaymentMethod] = useState(
-    business.cod_enabled ? 'cod' : 'pending_payment'
+    business.razorpay_enabled ? 'razorpay' : business.cod_enabled ? 'cod' : 'pending_payment'
   );
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState('');
   const [notes, setNotes] = useState('');
@@ -116,9 +122,19 @@ export function CheckoutPage() {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
+    if (!isAuthenticated) {
+      setError('Please sign in to your customer account to place an order.');
+      return;
+    }
     if (!canPlaceOrder) {
       setError('Online ordering or the selected fulfillment option is currently unavailable.');
+      return;
+    }
+
+    if (fulfillmentMethod === 'delivery' && !isPincodeServiceable(address.pincode, shipping)) {
+      setError(`Sorry, delivery is not available for pincode ${address.pincode}.`);
       return;
     }
 
@@ -155,6 +171,70 @@ export function CheckoutPage() {
         })),
       };
 
+      if (paymentMethod === 'razorpay') {
+        const scriptOk = await loadRazorpayScript();
+        if (!scriptOk || typeof window.Razorpay !== 'function') {
+          throw new Error('Unable to load Razorpay Checkout. Please check your connection.');
+        }
+
+        const rzpOrder = await createRazorpayOrder({ orderPayload: payload });
+
+        await new Promise((resolve, reject) => {
+          const rzp = new window.Razorpay({
+            key: rzpOrder.key_id,
+            amount: rzpOrder.amount_paise,
+            currency: rzpOrder.currency,
+            name: business.business_name || 'Scoopy Bliss',
+            description: `Order ${rzpOrder.order_number}`,
+            order_id: rzpOrder.razorpay_order_id,
+            prefill: {
+              name: customerName,
+              email: customerEmail,
+              contact: customerPhone,
+            },
+            theme: { color: '#C9366C' },
+            handler: async (response) => {
+              try {
+                const verified = await verifyRazorpayPayment({
+                  order_id: rzpOrder.order_id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                });
+                clearCart();
+                toast.success(`Payment verified! Order ${rzpOrder.order_number} confirmed.`);
+                navigate(`/order-confirmation/${rzpOrder.order_number}`, {
+                  state: { order: verified.order, invoice: verified.invoice },
+                  replace: true,
+                });
+                resolve();
+              } catch (verErr) {
+                reject(verErr);
+              }
+            },
+            modal: {
+              ondismiss: () => {
+                reject(
+                  new Error(
+                    `Checkout closed. Order ${rzpOrder.order_number} is saved as Pending Payment — you can retry payment anytime from My Orders.`
+                  )
+                );
+              },
+            },
+          });
+          rzp.on('payment.failed', (resp) => {
+            reject(
+              new Error(
+                resp?.error?.description ||
+                  `Payment failed for order ${rzpOrder.order_number}. You can retry payment in My Orders.`
+              )
+            );
+          });
+          rzp.open();
+        });
+        return;
+      }
+
       const orderResult = await placeCustomerOrder(payload);
       clearCart();
       toast.success(`Order ${orderResult.order_number} placed!`);
@@ -187,6 +267,19 @@ export function CheckoutPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <h1 className="font-heading text-3xl font-bold text-brand-chocolate">Checkout</h1>
+
+      {!isAuthenticated && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-border bg-brand-paleBlush/60 p-4 text-sm text-brand-chocolate">
+          <span>Please sign in to your Scoopy Bliss account to complete checkout.</span>
+          <Link
+            to="/login"
+            state={{ from: '/checkout' }}
+            className="rounded-full bg-brand-pinkDeep px-5 py-2 text-xs font-semibold text-white hover:bg-brand-pink"
+          >
+            Sign In to Checkout
+          </Link>
+        </div>
+      )}
 
       {!business.is_open_for_orders && (
         <div
@@ -410,6 +503,26 @@ export function CheckoutPage() {
               3. Payment Option
             </h2>
             <div className="mt-3 space-y-2.5">
+              {business.razorpay_enabled && (
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    value="razorpay"
+                    checked={paymentMethod === 'razorpay'}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                  />
+                  <div>
+                    <span className="block text-sm font-semibold text-brand-chocolate">
+                      Pay Online via Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
+                    </span>
+                    <span className="text-xs text-brand-taupe">
+                      UPI, Debit/Credit Cards, NetBanking &amp; Wallets
+                    </span>
+                  </div>
+                </label>
+              )}
+
               {business.cod_enabled && (
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
                   <input

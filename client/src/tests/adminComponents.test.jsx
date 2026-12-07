@@ -80,6 +80,7 @@ describe('Admin UI components & navigation', () => {
       'Customizations',
       'Inventory',
       'Orders',
+      'Payments & Invoices',
       'Customers',
       'Suppliers',
       'Offers and Coupons',

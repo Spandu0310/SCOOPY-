@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { CheckCircle2, Package } from 'lucide-react';
+import { CheckCircle2, FileText, Package } from 'lucide-react';
+import { InvoiceModal } from '../../components/common/InvoiceModal';
 import { formatDateTime, formatINR } from '../../utils/formatters';
 
 export function OrderConfirmationPage() {
   const { orderNumber } = useParams();
   const location = useLocation();
   const order = location.state?.order || null;
+  const invoice = location.state?.invoice || null;
+  const [showInvoice, setShowInvoice] = useState(false);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-14">
@@ -14,7 +18,7 @@ export function OrderConfirmationPage() {
           <CheckCircle2 className="h-9 w-9" />
         </div>
         <h1 className="mt-4 font-heading text-3xl font-bold text-brand-chocolate">
-          Order Placed!
+          {order?.payment_status === 'paid' ? 'Payment Verified & Order Confirmed!' : 'Order Placed!'}
         </h1>
         <p className="mt-2 text-sm text-brand-taupe">
           Thank you for ordering from Scoopy Bliss. Your order reference number is:
@@ -49,6 +53,16 @@ export function OrderConfirmationPage() {
         )}
 
         <div className="mt-7 flex flex-wrap justify-center gap-3">
+          {invoice && (
+            <button
+              type="button"
+              onClick={() => setShowInvoice(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-brand-chocolate px-6 py-3 text-sm font-semibold text-white hover:bg-brand-pinkDeep"
+            >
+              <FileText className="h-4 w-4" />
+              View / Download Invoice
+            </button>
+          )}
           <Link
             to={`/track-order?order=${encodeURIComponent(orderNumber || '')}`}
             className="inline-flex items-center gap-2 rounded-full bg-brand-pinkDeep px-6 py-3 text-sm font-semibold text-white hover:bg-brand-pink"
@@ -64,6 +78,8 @@ export function OrderConfirmationPage() {
           </Link>
         </div>
       </div>
+
+      {showInvoice && <InvoiceModal invoice={invoice} onClose={() => setShowInvoice(false)} />}
     </div>
   );
 }
