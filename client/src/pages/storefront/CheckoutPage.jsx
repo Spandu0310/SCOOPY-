@@ -52,13 +52,6 @@ export function CheckoutPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setPaymentMethod((prev) => {
-      if (prev === 'cod' && business.cod_enabled) return 'cod';
-      return 'razorpay';
-    });
-  }, [business.cod_enabled]);
-
-  useEffect(() => {
     if (profile) {
       setCustomerName((prev) => prev || profile.full_name || '');
       setCustomerEmail((prev) => prev || profile.email || '');
@@ -517,39 +510,37 @@ export function CheckoutPage() {
                 <input
                   type="radio"
                   name="payment_method"
+                  value="cod"
+                  checked={paymentMethod === 'cod'}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                />
+                <div>
+                  <span className="block text-sm font-semibold text-brand-chocolate">
+                    Cash on Delivery (COD)
+                  </span>
+                  <span className="text-xs text-brand-taupe">
+                    Pay when your desserts arrive
+                  </span>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
+                <input
+                  type="radio"
+                  name="payment_method"
                   value="razorpay"
                   checked={paymentMethod === 'razorpay'}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                 />
                 <div>
                   <span className="block text-sm font-semibold text-brand-chocolate">
-                    Pay Securely with Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
+                    Online Payment – Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
                   </span>
                   <span className="text-xs text-brand-taupe">
                     UPI, Debit/Credit Cards, NetBanking &amp; Wallets
                   </span>
                 </div>
               </label>
-
-              {business.cod_enabled && (
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value="cod"
-                    checked={paymentMethod === 'cod'}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                  />
-                  <div>
-                    <span className="block text-sm font-semibold text-brand-chocolate">
-                      Cash on Delivery (COD)
-                    </span>
-                    <span className="text-xs text-brand-taupe">
-                      Pay when your desserts arrive
-                    </span>
-                  </div>
-                </label>
-              )}
             </div>
           </section>
         </div>
@@ -626,7 +617,13 @@ export function CheckoutPage() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-pinkDeep px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-brand-pink disabled:cursor-not-allowed disabled:bg-brand-border disabled:text-brand-taupe"
           >
             <CheckCircle2 className="h-4 w-4" />
-            {submitting ? 'Placing Order...' : 'Place Order'}
+            {submitting
+              ? paymentMethod === 'razorpay'
+                ? 'Opening Razorpay...'
+                : 'Placing Order...'
+              : paymentMethod === 'razorpay'
+                ? 'Pay Now & Place Order'
+                : 'Place Order'}
           </button>
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-brand-taupe">

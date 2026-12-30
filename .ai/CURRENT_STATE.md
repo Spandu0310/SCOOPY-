@@ -1,9 +1,9 @@
 # Current State
 
-**Last updated:** 2026-12-07T16:08:00+05:30
+**Last updated:** 2026-12-30T20:22:00+05:30
 
 ## 1. Current Phase
-- **Phases 1–4 Implemented in Code & SQL (`pending_payment` fallback removed from CheckoutPage; Razorpay Test Mode primary option); Edge Function Deployment & Secrets Pending**
+- **Phases 1–4 Complete in Code & SQL; Edge Functions Deployed (`create-razorpay-order`, `verify-razorpay-payment`, `razorpay-webhook`, `refund-razorpay-payment`, `manage-staff`); COD + Razorpay Dual Payment Flow Enabled**
 
 ## 2. Completed and Verified Tasks
 - **Phase 3 Database & RBAC (`database_setup.sql`):**
@@ -18,13 +18,8 @@
   - Built `/staff/*` Staff Panel including `/staff/setup-password` (`StaffSetupPasswordPage.jsx` + `mark_my_staff_activated` RPC) for self-service password creation from Supabase Auth email invitations.
 
 ## 3. Incomplete Work / User Actions Required
-- **Live Edge Function Deployment Blocker (Root cause of `Failed to send a request to the Edge Function.`):** Probing `https://gkznsgvepswhhqcuuobp.supabase.co/functions/v1/create-razorpay-order`, `verify-razorpay-payment`, and `manage-staff` returned `404 Not Found` (`{"code":"NOT_FOUND","message":"Requested function was not found"}`), and `supabase` CLI has no access token (`AccessTokenRequiredError`).
-- User must:
-  1. Execute updated `database_setup.sql` in **Supabase Dashboard -> SQL Editor**.
-  2. Log in via `npx supabase login` (or set `SUPABASE_ACCESS_TOKEN`) and deploy all 5 Edge Functions using `server/supabase/config.toml`:
-     `npx supabase --workdir server functions deploy create-razorpay-order verify-razorpay-payment razorpay-webhook refund-razorpay-payment manage-staff`
-  3. Set Supabase Edge Function Secrets: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `APP_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
-  4. Add `VITE_RAZORPAY_KEY_ID` to Vercel Environment Variables, remove `RAZORPAY_KEY_SECRET` from `client/.env`, and push changes to GitHub for Vercel redeploy.
+- Edge Functions are deployed (`create-razorpay-order` and `verify-razorpay-payment` verified live with `OPTIONS` `200`).
+- User must execute the updated [database_setup.sql](file:///d:/SCOOPY/database_setup.sql) in **Supabase Dashboard -> SQL Editor** so `place_customer_order` allows `'cod'` even when `business_settings.cod_enabled` is `false` (and push latest commit to GitHub for Vercel redeploy).
 
 ## 4. Commands Needed to Resume and Verify
 ```powershell

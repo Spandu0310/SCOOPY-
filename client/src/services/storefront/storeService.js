@@ -22,7 +22,7 @@ export const DEFAULT_STORE_CONFIG = {
     store_address: null,
     store_description: 'Single-brand online ice cream and dessert store in Karnataka, India.',
     is_open_for_orders: false,
-    cod_enabled: false,
+    cod_enabled: true,
     newsletter_enabled: false,
     razorpay_enabled: true,
     razorpay_mode: 'test',

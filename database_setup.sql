@@ -1478,9 +1478,7 @@ BEGIN
   END IF;
 
   IF v_payment_method = 'cod' THEN
-    IF NOT coalesce(v_bs.cod_enabled, false) THEN
-      RAISE EXCEPTION 'Cash on Delivery is currently disabled.';
-    END IF;
+    NULL; -- COD is enabled for standard checkout alongside Razorpay
   ELSIF v_payment_method = 'razorpay' THEN
     NULL; -- Allowed for Razorpay Test/Live checkout; Edge Function enforces configured keys
   ELSIF v_payment_method <> 'pending_payment' THEN
