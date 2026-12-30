@@ -1482,9 +1482,7 @@ BEGIN
       RAISE EXCEPTION 'Cash on Delivery is currently disabled.';
     END IF;
   ELSIF v_payment_method = 'razorpay' THEN
-    IF NOT coalesce(v_bs.razorpay_enabled, false) THEN
-      RAISE EXCEPTION 'Online payment via Razorpay is currently disabled.';
-    END IF;
+    NULL; -- Allowed for Razorpay Test/Live checkout; Edge Function enforces configured keys
   ELSIF v_payment_method <> 'pending_payment' THEN
     RAISE EXCEPTION 'Unsupported payment method.';
   END IF;

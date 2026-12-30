@@ -1,22 +1,33 @@
 export function getCorsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('Origin') || '';
-  const configuredAppUrl = (Deno.env.get('APP_URL') || '').trim().replace(/\/+$/, '');
+  const configuredRaw = (Deno.env.get('APP_URL') || '').trim();
+  const configuredOrigins = configuredRaw
+    .split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   const allowedOrigins = new Set<string>([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
+    ...configuredOrigins,
   ]);
-  if (configuredAppUrl) {
-    allowedOrigins.add(configuredAppUrl);
-  }
 
-  const allowOrigin = allowedOrigins.has(origin)
-    ? origin
-    : configuredAppUrl || 'http://localhost:5173';
+  const isLocalhostOrigin =
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+  const isVercelOrigin =
+    origin.startsWith('https://') && origin.endsWith('.vercel.app');
+
+  const allowOrigin =
+    allowedOrigins.has(origin) || isLocalhostOrigin || isVercelOrigin
+      ? origin
+      : configuredOrigins[0] || 'http://localhost:5173';
 
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-razorpay-signature, x-razorpay-event-id',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
 }

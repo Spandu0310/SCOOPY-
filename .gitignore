@@ -20,3 +20,7 @@ npm-debug.log*
 
 # Coverage
 coverage/
+
+# Supabase CLI temp files
+.temp/
+server/supabase/.temp/

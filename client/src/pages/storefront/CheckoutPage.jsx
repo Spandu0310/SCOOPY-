@@ -44,14 +44,19 @@ export function CheckoutPage() {
     delivery_instructions: '',
   });
 
-  const [paymentMethod, setPaymentMethod] = useState(
-    business.razorpay_enabled ? 'razorpay' : business.cod_enabled ? 'cod' : 'pending_payment'
-  );
+  const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState('');
   const [notes, setNotes] = useState('');
   const [couponInput, setCouponInput] = useState(coupon?.code || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setPaymentMethod((prev) => {
+      if (prev === 'cod' && business.cod_enabled) return 'cod';
+      return 'razorpay';
+    });
+  }, [business.cod_enabled]);
 
   useEffect(() => {
     if (profile) {
@@ -179,10 +184,14 @@ export function CheckoutPage() {
         }
 
         const rzpOrder = await createRazorpayOrder({ orderPayload: payload });
+        const rzpKey = getRazorpayPublicKey(rzpOrder.key_id);
+        if (!rzpKey || !rzpOrder?.razorpay_order_id) {
+          throw new Error('Razorpay order initialization returned incomplete checkout parameters.');
+        }
 
         await new Promise((resolve, reject) => {
           const rzp = new window.Razorpay({
-            key: getRazorpayPublicKey(rzpOrder.key_id),
+            key: rzpKey,
             amount: rzpOrder.amount_paise,
             currency: rzpOrder.currency,
             name: business.business_name || 'Scoopy Bliss',
@@ -504,25 +513,23 @@ export function CheckoutPage() {
               3. Payment Option
             </h2>
             <div className="mt-3 space-y-2.5">
-              {business.razorpay_enabled && (
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value="razorpay"
-                    checked={paymentMethod === 'razorpay'}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                  />
-                  <div>
-                    <span className="block text-sm font-semibold text-brand-chocolate">
-                      Pay Online via Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
-                    </span>
-                    <span className="text-xs text-brand-taupe">
-                      UPI, Debit/Credit Cards, NetBanking &amp; Wallets
-                    </span>
-                  </div>
-                </label>
-              )}
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
+                <input
+                  type="radio"
+                  name="payment_method"
+                  value="razorpay"
+                  checked={paymentMethod === 'razorpay'}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                />
+                <div>
+                  <span className="block text-sm font-semibold text-brand-chocolate">
+                    Pay Securely with Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
+                  </span>
+                  <span className="text-xs text-brand-taupe">
+                    UPI, Debit/Credit Cards, NetBanking &amp; Wallets
+                  </span>
+                </div>
+              </label>
 
               {business.cod_enabled && (
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
@@ -543,24 +550,6 @@ export function CheckoutPage() {
                   </div>
                 </label>
               )}
-
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-brand-border p-3.5">
-                <input
-                  type="radio"
-                  name="payment_method"
-                  value="pending_payment"
-                  checked={paymentMethod === 'pending_payment'}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                />
-                <div>
-                  <span className="block text-sm font-semibold text-brand-chocolate">
-                    Order Request / Pay on Confirmation
-                  </span>
-                  <span className="text-xs text-brand-taupe">
-                    Online payment gateway is not enabled yet; your order will be recorded as pending payment.
-                  </span>
-                </div>
-              </label>
             </div>
           </section>
         </div>

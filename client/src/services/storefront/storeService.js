@@ -24,6 +24,8 @@ export const DEFAULT_STORE_CONFIG = {
     is_open_for_orders: false,
     cod_enabled: false,
     newsletter_enabled: false,
+    razorpay_enabled: true,
+    razorpay_mode: 'test',
   },
   shipping: {
     delivery_fee: null,

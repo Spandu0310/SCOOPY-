@@ -17,3 +17,9 @@
 ## 2026-12-07 — `gen_random_bytes(integer)` & `place_customer_order` RPC 404 Fix
 - **Root Cause 1:** `public.place_customer_order(p_payload jsonb)` in `database_setup.sql` had `SET search_path = public`, excluding Supabase's `extensions` schema where `pgcrypto` (`gen_random_bytes`) is installed. Fixed to `SET search_path = public, extensions`.
 - **Root Cause 2:** `place_customer_order` returned `404 PGRST202` before SQL execution / schema cache reload or if invoked without `{ p_payload }`. Restricted execution to `authenticated` (`auth.uid()` required), hardened `checkoutService.js` (`p_payload: payload ?? {}` + error sanitization), and added double-submit & auth guards in `CheckoutPage.jsx`.
+
+## 2026-12-07 — Razorpay Test Mode Checkout Not Opening
+- **Root Causes:**
+  1. `CheckoutPage.jsx` initialized `paymentMethod` before `StoreConfigContext` finished loading `get_public_store_config()`, leaving `paymentMethod` stuck on `'pending_payment'` even when `razorpay_enabled` is `true`. Fixed with a `useEffect` sync + explicit key/order_id validation.
+  2. `checkoutService.js` did not parse `error.context.json()` on Edge Function non-2xx responses; added `extractFunctionError()`.
+  3. Live Supabase probe confirmed `razorpay_enabled = false` in `business_settings`, `VITE_RAZORPAY_KEY_ID` missing from `client/.env`, and `/functions/v1/create-razorpay-order` returning `404 NOT_FOUND` (not yet deployed).

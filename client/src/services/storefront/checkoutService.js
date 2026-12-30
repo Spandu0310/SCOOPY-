@@ -48,22 +48,57 @@ export function getRazorpayPublicKey(serverKeyId = '') {
   return envKey || String(serverKeyId || '').trim();
 }
 
+async function extractFunctionError(error, fallback) {
+  if (error?.context && typeof error.context.json === 'function') {
+    try {
+      const body = await error.context.json();
+      if (body?.error) return body.error;
+      if (body?.message) return body.message;
+    } catch {
+      // Ignore JSON parse failure
+    }
+  }
+  const msg = error?.message || '';
+  if (
+    error?.name === 'FunctionsFetchError' ||
+    msg.includes('Failed to send a request to the Edge Function')
+  ) {
+    return 'Unable to reach the Razorpay payment service (Supabase Edge Function is not deployed or blocked by CORS/network). Please deploy create-razorpay-order and verify-razorpay-payment.';
+  }
+  return msg || fallback;
+}
+
+async function getAuthHeaders() {
+  if (!supabase?.auth?.getSession) return {};
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function createRazorpayOrder({ orderPayload = null, orderId = null }) {
   ensureClient();
+  const headers = await getAuthHeaders();
   const { data, error } = await supabase.functions.invoke('create-razorpay-order', {
     body: orderId ? { order_id: orderId } : { order_payload: orderPayload },
+    headers,
   });
-  if (error) throw new Error(error.message || 'Unable to initialize Razorpay checkout.');
+  if (error) {
+    throw new Error(await extractFunctionError(error, 'Unable to initialize Razorpay checkout.'));
+  }
   if (data?.error) throw new Error(data.error);
   return data;
 }
 
 export async function verifyRazorpayPayment(payload) {
   ensureClient();
+  const headers = await getAuthHeaders();
   const { data, error } = await supabase.functions.invoke('verify-razorpay-payment', {
     body: payload,
+    headers,
   });
-  if (error) throw new Error(error.message || 'Payment verification failed.');
+  if (error) {
+    throw new Error(await extractFunctionError(error, 'Payment verification failed.'));
+  }
   if (data?.error) throw new Error(data.error);
   return data;
 }
