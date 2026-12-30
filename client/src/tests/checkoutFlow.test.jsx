@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckoutPage } from '../pages/storefront/CheckoutPage';
+import { OrderConfirmationPage } from '../pages/storefront/OrderConfirmationPage';
 
 const mockNavigate = vi.fn();
 const mockClearCart = vi.fn();
@@ -94,6 +95,7 @@ vi.mock('../services/storefront/checkoutService', () => ({
   verifyRazorpayPayment: (...args) => mockVerifyRazorpayPayment(...args),
   loadRazorpayScript: (...args) => mockLoadRazorpayScript(...args),
   getRazorpayPublicKey: (serverKey) => serverKey || 'rzp_test_mock123',
+  getOrderDetailsByNumber: vi.fn().mockResolvedValue(null),
 }));
 
 function fillDeliveryAndSubmit(container, buttonRegex) {
@@ -181,7 +183,7 @@ describe('CheckoutPage COD & Razorpay flows', () => {
       </MemoryRouter>
     );
 
-    const rzpRadio = screen.getByLabelText(/Online Payment – Razorpay/i);
+    const rzpRadio = screen.getByLabelText(/Pay Securely with Razorpay/i);
     fireEvent.click(rzpRadio);
 
     fillDeliveryAndSubmit(container, /Pay Now & Place Order/i);
@@ -215,5 +217,74 @@ describe('CheckoutPage COD & Razorpay flows', () => {
       },
       replace: true,
     });
+  });
+
+  it('renders Print Bill, Download Invoice PDF, Track Order, and Continue Shopping on OrderConfirmationPage for COD', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/order-confirmation/SB-COD-555',
+            state: {
+              order: {
+                id: 'ord-cod-555',
+                order_number: 'SB-COD-555',
+                status: 'Order Placed',
+                payment_method: 'cod',
+                payment_status: 'cod_pending',
+                placed_at: '2026-12-30T15:00:00Z',
+                subtotal_amount: 180,
+                discount_amount: 20,
+                coupon_code: 'SWEET20',
+                delivery_fee: 0,
+                tax_amount: 8,
+                total_amount: 168,
+                customer_name: 'Asha Rao',
+                customer_phone: '9876543210',
+                customer_email: 'asha@example.com',
+                fulfillment_method: 'delivery',
+                delivery_address: {
+                  address_line1: '12 MG Road',
+                  city: 'Bengaluru',
+                  state: 'Karnataka',
+                  pincode: '560001',
+                },
+                items: [
+                  {
+                    product_name: 'Belgian Dark Chocolate',
+                    variant: 'Regular Scoop',
+                    quantity: 1,
+                    unit_price: 180,
+                    customization_total: 0,
+                    tax_rate: 5,
+                    line_total: 180,
+                  },
+                ],
+              },
+            },
+          },
+        ]}
+      >
+        <Routes>
+          <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmationPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('button', { name: /Print Bill/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Download Invoice PDF/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Track Order/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Continue Shopping/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Download Invoice PDF/i }));
+    expect(screen.getByText(/Every Scoop, A Little Happiness!/i)).toBeTruthy();
+    expect(screen.getByText(/Belgian Dark Chocolate/i)).toBeTruthy();
+    expect(screen.getByText(/Discount \(SWEET20\)/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Print \/ Save PDF/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    printSpy.mockRestore();
   });
 });

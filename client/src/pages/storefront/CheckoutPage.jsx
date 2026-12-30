@@ -239,10 +239,33 @@ export function CheckoutPage() {
       }
 
       const orderResult = await placeCustomerOrder(payload);
+      const receiptOrder = {
+        ...orderResult,
+        payment_method: paymentMethod,
+        fulfillment_method: fulfillmentMethod,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        customer_email: customerEmail,
+        delivery_address: payload.delivery_address,
+        coupon_code: payload.coupon_code,
+        items: items.map((item) => {
+          const custTotal = getCustomizationUnitTotal(item.customizations);
+          const unitPlusCust = Number(item.unitPrice || 0) + custTotal;
+          return {
+            product_name: item.name,
+            variant: item.variantLabel || '',
+            quantity: item.quantity,
+            unit_price: item.unitPrice,
+            customization_total: custTotal,
+            tax_rate: item.taxRatePercent || 0,
+            line_total: unitPlusCust * item.quantity,
+          };
+        }),
+      };
       clearCart();
       toast.success(`Order ${orderResult.order_number} placed!`);
       navigate(`/order-confirmation/${orderResult.order_number}`, {
-        state: { order: orderResult },
+        state: { order: receiptOrder },
         replace: true,
       });
     } catch (err) {
@@ -534,7 +557,7 @@ export function CheckoutPage() {
                 />
                 <div>
                   <span className="block text-sm font-semibold text-brand-chocolate">
-                    Online Payment – Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
+                    Pay Securely with Razorpay ({business.razorpay_mode === 'live' ? 'Live' : 'Test Mode'})
                   </span>
                   <span className="text-xs text-brand-taupe">
                     UPI, Debit/Credit Cards, NetBanking &amp; Wallets

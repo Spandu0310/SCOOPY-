@@ -142,6 +142,24 @@ export async function getCustomerOrderInvoice(orderId) {
   return data;
 }
 
+export async function getOrderDetailsByNumber(orderNumber) {
+  if (!supabase || !orderNumber) return null;
+  const { data: order, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('order_number', orderNumber)
+    .maybeSingle();
+  if (error || !order) return null;
+
+  const { data: invoice } = await supabase
+    .from('invoices')
+    .select('*')
+    .eq('order_id', order.id)
+    .maybeSingle();
+
+  return { order, invoice: invoice || null };
+}
+
 export async function trackGuestOrder(orderNumber, contact) {
   ensureClient();
   const { data, error } = await supabase.rpc('track_guest_order', {

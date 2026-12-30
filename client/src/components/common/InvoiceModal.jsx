@@ -1,7 +1,16 @@
+import { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { formatDateTime, formatINR } from '../../utils/formatters';
 
-export function InvoiceModal({ invoice, onClose }) {
+export function InvoiceModal({ invoice, onClose, autoPrint = false }) {
+  useEffect(() => {
+    if (!invoice || !autoPrint) return;
+    const timer = setTimeout(() => {
+      window.print();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [invoice, autoPrint]);
+
   if (!invoice) return null;
 
   const seller = invoice.seller_snapshot || {};
@@ -9,13 +18,19 @@ export function InvoiceModal({ invoice, onClose }) {
   const tax = invoice.tax_breakdown || {};
   const items = Array.isArray(invoice.items_snapshot) ? invoice.items_snapshot : [];
   const isTaxInvoice = invoice.document_type === 'TAX_INVOICE';
+  const paymentMethodLabel =
+    String(invoice.payment_method || '').toLowerCase() === 'cod'
+      ? 'Cash on Delivery (COD)'
+      : String(invoice.payment_method || '').toLowerCase() === 'razorpay'
+        ? 'Online Payment (Razorpay)'
+        : invoice.payment_method || '—';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-chocolate/50 p-4">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white p-6 shadow-elevated sm:p-8 print:max-h-none print:shadow-none">
-        <div className="mb-6 flex items-center justify-between border-b border-brand-border pb-4 print:hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-chocolate/50 p-4 print:static print:bg-white print:p-0">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white p-6 shadow-elevated sm:p-8 print:max-h-none print:overflow-visible print:rounded-none print:p-0 print:shadow-none">
+        <div className="no-print mb-6 flex items-center justify-between border-b border-brand-border pb-4 print:hidden">
           <h2 className="font-heading text-lg font-bold text-brand-chocolate">
-            {isTaxInvoice ? 'Tax Invoice' : 'Order Receipt'} — {invoice.invoice_number}
+            {isTaxInvoice ? 'Tax Invoice' : 'Order Receipt / Bill'} — {invoice.invoice_number}
           </h2>
           <div className="flex items-center gap-2">
             <button
@@ -38,45 +53,84 @@ export function InvoiceModal({ invoice, onClose }) {
         </div>
 
         {/* Printable Invoice Body */}
-        <div className="space-y-6 text-sm text-brand-chocolate">
+        <div className="printable-invoice-root space-y-6 bg-white text-sm text-brand-chocolate">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-brand-border pb-5">
-            <div>
-              <h3 className="font-heading text-2xl font-extrabold text-brand-pinkDeep">
-                {seller.business_name || 'Scoopy Bliss'}
-              </h3>
-              {seller.address && <p className="mt-1 text-xs text-brand-charcoal">{seller.address}</p>}
-              {(seller.city || seller.state) && (
-                <p className="text-xs text-brand-charcoal">
-                  {[seller.city, seller.state, seller.country].filter(Boolean).join(', ')}
+            <div className="flex items-start gap-3">
+              <img
+                src={seller.logo_url || '/scoopy-bliss-logo.png'}
+                alt={seller.business_name || 'Scoopy Bliss'}
+                className="h-12 w-12 rounded-xl object-contain"
+              />
+              <div>
+                <h3 className="font-heading text-2xl font-extrabold text-brand-pinkDeep">
+                  {seller.business_name || 'Scoopy Bliss'}
+                </h3>
+                <p className="text-xs font-medium italic text-brand-taupe">
+                  {seller.tagline || 'Every Scoop, A Little Happiness!'}
                 </p>
-              )}
-              {isTaxInvoice && seller.gstin && (
-                <p className="mt-1 text-xs font-semibold">GSTIN: {seller.gstin}</p>
-              )}
+                {seller.address && <p className="mt-1 text-xs text-brand-charcoal">{seller.address}</p>}
+                {(seller.city || seller.state) && (
+                  <p className="text-xs text-brand-charcoal">
+                    {[seller.city, seller.state, seller.country].filter(Boolean).join(', ')}
+                  </p>
+                )}
+                {isTaxInvoice && seller.gstin && (
+                  <p className="mt-1 text-xs font-semibold">GSTIN: {seller.gstin}</p>
+                )}
+              </div>
             </div>
 
             <div className="text-right text-xs">
               <p className="font-heading text-base font-bold uppercase tracking-wide">
-                {isTaxInvoice ? 'TAX INVOICE' : 'RETAIL RECEIPT'}
+                {isTaxInvoice ? 'TAX INVOICE' : 'ORDER RECEIPT'}
               </p>
               <p className="mt-1 font-mono font-semibold">{invoice.invoice_number}</p>
-              <p className="text-brand-taupe">Issued: {formatDateTime(invoice.issued_at)}</p>
-              <p className="mt-1 uppercase">
-                Payment: <strong>{invoice.payment_method}</strong> ({invoice.payment_status})
+              {invoice.order_number && (
+                <p className="text-brand-charcoal">
+                  Order #: <strong>{invoice.order_number}</strong>
+                </p>
+              )}
+              <p className="text-brand-taupe">Date: {formatDateTime(invoice.issued_at)}</p>
+              <p className="mt-1">
+                Payment Method: <strong>{paymentMethodLabel}</strong>
               </p>
+              <p className="uppercase">
+                Payment Status: <strong>{String(invoice.payment_status || 'pending').replace('_', ' ')}</strong>
+              </p>
+              {invoice.order_status && (
+                <p>
+                  Order Status: <strong>{invoice.order_status}</strong>
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-brand-cream/60 p-4 text-xs">
-            <p className="font-bold uppercase text-brand-taupe">Billed / Delivered To</p>
+          <div className="rounded-2xl bg-brand-cream/60 p-4 text-xs print:border print:border-brand-border print:bg-white">
+            <p className="font-bold uppercase text-brand-taupe">
+              {customer.fulfillment_method === 'pickup' ? 'Customer & Store Pickup Details' : 'Billed / Delivered To'}
+            </p>
             <p className="mt-1 font-semibold text-brand-chocolate">{customer.name}</p>
             {customer.phone && <p>Phone: {customer.phone}</p>}
             {customer.email && <p>Email: {customer.email}</p>}
-            {customer.delivery_address?.address_line1 && (
-              <p className="mt-1">
-                {customer.delivery_address.address_line1}, {customer.delivery_address.city},{' '}
-                {customer.delivery_address.state} - {customer.delivery_address.pincode}
+            {customer.fulfillment_method === 'pickup' ? (
+              <p className="mt-1 font-medium text-brand-chocolate">
+                Fulfillment: Store Pickup{seller.address ? ` — ${seller.address}` : ''}
               </p>
+            ) : (
+              customer.delivery_address?.address_line1 && (
+                <p className="mt-1">
+                  {[
+                    customer.delivery_address.address_line1,
+                    customer.delivery_address.address_line2,
+                    customer.delivery_address.landmark,
+                    customer.delivery_address.city,
+                    customer.delivery_address.state,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  {customer.delivery_address.pincode ? ` - ${customer.delivery_address.pincode}` : ''}
+                </p>
+              )
             )}
           </div>
 
@@ -117,7 +171,7 @@ export function InvoiceModal({ invoice, onClose }) {
             </div>
             {Number(invoice.discount_amount) > 0 && (
               <div className="flex justify-between text-brand-greenDark">
-                <span>Discount</span>
+                <span>Discount{invoice.coupon_code ? ` (${invoice.coupon_code})` : ''}</span>
                 <span>-{formatINR(invoice.discount_amount)}</span>
               </div>
             )}
