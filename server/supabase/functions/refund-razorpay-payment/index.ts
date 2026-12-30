@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
+import { cleanEnv, getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 
 Deno.serve(async (req) => {
   const cors = getCorsHeaders(req);
@@ -8,10 +8,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-    const rzpKeyId = Deno.env.get('RAZORPAY_KEY_ID') ?? '';
-    const rzpKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET') ?? '';
+    const supabaseUrl = cleanEnv('SUPABASE_URL');
+    const serviceRoleKey = cleanEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const rzpKeyId = cleanEnv('RAZORPAY_KEY_ID');
+    const rzpKeySecret = cleanEnv('RAZORPAY_KEY_SECRET');
 
     if (!supabaseUrl || !serviceRoleKey || !rzpKeyId || !rzpKeySecret) {
       return jsonResponse({ error: 'Razorpay server credentials not configured.' }, 500, cors);

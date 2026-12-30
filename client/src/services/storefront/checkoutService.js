@@ -70,9 +70,18 @@ async function extractFunctionError(error, fallback) {
 
 async function getAuthHeaders() {
   if (!supabase?.auth?.getSession) return {};
-  const { data } = await supabase.auth.getSession();
-  const token = data?.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  let { data } = await supabase.auth.getSession();
+  let session = data?.session;
+  const expiresAtMs = (session?.expires_at || 0) * 1000;
+  if ((!session?.access_token || (expiresAtMs && expiresAtMs < Date.now() + 30_000)) && supabase.auth.refreshSession) {
+    const refreshed = await supabase.auth.refreshSession();
+    session = refreshed?.data?.session || session;
+  }
+  const token = session?.access_token;
+  if (!token) {
+    throw new Error('Your session has expired. Please sign in again to continue checkout.');
+  }
+  return { Authorization: `Bearer ${token}` };
 }
 
 export async function createRazorpayOrder({ orderPayload = null, orderId = null }) {

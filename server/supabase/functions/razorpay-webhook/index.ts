@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { hmacSha256Hex, jsonResponse, timingSafeEqualHex } from '../_shared/cors.ts';
+import { cleanEnv, hmacSha256Hex, jsonResponse, timingSafeEqualHex } from '../_shared/cors.ts';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
@@ -7,9 +7,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-    const webhookSecret = Deno.env.get('RAZORPAY_WEBHOOK_SECRET') ?? '';
+    const supabaseUrl = cleanEnv('SUPABASE_URL');
+    const serviceRoleKey = cleanEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const webhookSecret = cleanEnv('RAZORPAY_WEBHOOK_SECRET');
 
     if (!supabaseUrl || !serviceRoleKey || !webhookSecret) {
       return jsonResponse({ error: 'Webhook configuration missing.' }, 500);

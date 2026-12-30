@@ -54,6 +54,10 @@ export async function hmacSha256Hex(secret: string, message: string): Promise<st
     .join('');
 }
 
+export function cleanEnv(name: string): string {
+  return (Deno.env.get(name) ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 export function timingSafeEqualHex(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
   let diff = 0;
